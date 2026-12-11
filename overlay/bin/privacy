@@ -1,0 +1,11 @@
+#!/bin/sh
+echo "== WrathOS privacy report =="
+echo "user         : $(id -un) (uid $(id -u))   no_new_privs: $(grep NoNewPrivs /proc/self/status | cut -f2)"
+echo "hostname     : $(hostname)  (random per boot)"
+echo "persistence  : $(grep -c ' /dev/vd' /proc/mounts) disks mounted; root is RAM (erased at power-off)"
+echo "network      : $(ls /sys/class/net | grep -Ev '^(lo|sit0)$' | tr '\n' ' ')"
+for i in /sys/class/net/*; do n=${i##*/}; case $n in lo|sit0) continue;; esac; echo "  $n state=$(cat $i/operstate) mac=$(cat $i/address)"; done
+[ -z "$(ls /sys/class/net | grep -Ev '^(lo|sit0)$')" ] && echo "  (no NIC attached: fully offline)"
+echo "hardening    : kptr_restrict=$(cat /proc/sys/kernel/kptr_restrict) dmesg_restrict=$(cat /proc/sys/kernel/dmesg_restrict) ptrace_scope=$(cat /proc/sys/kernel/yama/ptrace_scope) aslr=$(cat /proc/sys/kernel/randomize_va_space)"
+echo "mounts       : $(grep -E ' /(tmp|run|dev/shm) ' /proc/mounts | grep -c noexec)/3 scratch dirs noexec"
+echo "cmdline      : $(cat /proc/cmdline)"

@@ -1,0 +1,49 @@
+# NOT YET RUN ON GITHUB (written in an environment without network/QEMU). First run = first evidence.
+# Useful from a phone: push the repo, open the run, download the "wrathos-build" artifact (rebuilt Image,
+# initramfs.cpio.gz, resolved kernel config, wrath-core.elf). Nothing here touches a physical device.
+name: build-and-test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  host:
+    # Everything that needs no QEMU and no cross toolchain: unit tests, PID-1 suite (sudo + unshare), lints.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm python3
+      - name: host tests (PID-1 suite needs root for unshare)
+        run: sudo sh tests/host-tests.sh
+  build:
+    # Full rebuild from source, then the tests that boot it under QEMU.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu python3
+      - name: rebuild kernel + wrathinit + initramfs, bare kernel
+        run: |
+          ./build.sh
+          make -C bare
+      - name: static checks on the rebuilt tree
+        run: sh tools/wrath test kconfig && sh tools/wrath test initramfs
+      - name: boot + selftest (the 1.1 claim, first reproduction)
+        run: bash tests/boot-test.sh
+      - name: networking (UNVERIFIED test, may need fixes on first run)
+        continue-on-error: true
+        run: bash tests/net-test.sh
+      - name: bare-metal kernel (UNVERIFIED test, may need fixes on first run)
+        continue-on-error: true
+        run: bash tests/bare-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wrathos-build
+          path: |
+            Image
+            Image.built-from
+            initramfs.cpio.gz
+            bare/wrath-core.elf
+            work/kernel.resolved.config
+            work/SOURCES.sha256
+          if-no-files-found: warn

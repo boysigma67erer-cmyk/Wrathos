@@ -1,0 +1,27 @@
+# Security
+
+No independent audit or certification exists. Nothing here is a claim that the system is secure; it lists what is implemented, how it was checked, and what is missing.
+
+## Protected assets
+Data in guest RAM; network identity (MAC/hostname/DNS); integrity of the boot chain (not yet protected).
+## Attackers considered
+A: malicious process inside the guest. B: network attacker when `--net`. C: someone controlling boot parameters. D: the host (Android/Termux/PC) running QEMU.
+
+## Implemented
+Verification level: **S** = in-guest selftest result from 1.1 (not reproduced in 1.2), **H** = host-tested in 1.2 against the real source, **C** = config checked statically only, **U** = source change not yet built into the shipped binaries.
+- Unprivileged session (uid 1000) with no_new_privs; fail-closed privilege drop (S, H). `admin` parsing is now fail-closed: only bare `admin` or `admin=1|on|yes|true` give root; `admin=0|off|no|false|<junk>` stay unprivileged (H, U).
+- Session processes get default signal dispositions and an unblocked mask (SIGINT no longer inherited as ignored) (H, U).
+- Network hardening applied to every interface and `all`/`default`: no ICMP/IPv6 redirects, no source routing, rp_filter, no RA (H, U). `core_pattern` → `|/bin/false` (H, U). Networking refuses to start without entropy for the MAC (H, U).
+- No setuid files in the initramfs, uid/gid 0 ownership, no world-writable paths: enforced by `tools/initramfs.py check` (executed on the shipped archive).
+- Kernel pointers/dmesg/ptrace restricted; noexec+nosuid tmpfs for /tmp, /run, /dev/shm; hidepid on /proc; no /dev/mem; user cannot mount or signal init (S).
+- Kernel options: STACKPROTECTOR_STRONG, SYN_COOKIES, RANDOMIZE_KSTACK_OFFSET added to `kernel.config` (C, U — the shipped `Image` does NOT have them). `build.sh` fails if a REQUIRE option is missing from the *resolved* config.
+- wrathinit build flags in `build.sh`: stack protector strong, `_FORTIFY_SOURCE=2`, full RELRO, static (never run).
+
+## NOT implemented (honest list)
+Verified boot, signed/rollback-safe updates, encrypted storage, mandatory access control (SELinux/Landlock), per-app UIDs/sandboxes, permission broker, VMAP_STACK, secure IPC, audit log, recovery mode, dependency/CVE auditing, source-hash pinning of BusyBox/Linux downloads (optional env vars only).
+
+## Known boundaries / limits
+- C: the `admin` argument gives a root shell; without verified boot anyone who controls the command line controls the guest.
+- D: the host can read all guest memory. WrathOS in QEMU cannot protect against its host.
+- All sandboxing is DAC-only; a kernel bug defeats it.
+- For a phone, security properties come from the platform chosen (ARCHITECTURE.md): Android-based verified boot, SELinux, A/B updates exist upstream but are **not part of this repository's build**.

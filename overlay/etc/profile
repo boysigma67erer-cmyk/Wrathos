@@ -1,0 +1,6 @@
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+umask 077
+if [ "$(id -u)" = 0 ]; then C='1;31'; P='#'; else C='1;32'; P='$'; fi
+PS1='\[\e['$C'm\]\u@\h\[\e[0m\]:\w'$P' '
+alias ll='ls -lah' ; alias privacy='/bin/privacy'
+cat /etc/motd

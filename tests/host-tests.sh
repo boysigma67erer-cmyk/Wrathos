@@ -1,0 +1,81 @@
+#!/bin/sh
+# Host-side tests: everything that can run WITHOUT QEMU. Needs only a C compiler and python3;
+# the PID-1 suite additionally needs root + `unshare` and is SKIPPED (loudly) without them.
+# Nothing here modifies the host: logic is compiled against shims, PID-1 runs in a throw-away pid namespace.
+#   usage: sh tests/host-tests.sh          exit 0 = no failures (SKIPs are listed, never counted as passes)
+R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
+W=$(mktemp -d "${TMPDIR:-/tmp}/wrath-host.XXXXXX") || exit 1
+trap 'rm -rf "$W"' EXIT INT TERM
+CC=${CC:-$(command -v cc || command -v gcc || command -v clang)}
+NPASS=0; NFAIL=0; NSKIP=0; SKIPPED=""
+pass(){ NPASS=$((NPASS+1)); echo "  PASS  $1"; }
+fail(){ NFAIL=$((NFAIL+1)); echo "  FAIL  $1"; [ -n "$2" ] && printf '%s\n' "$2" | sed 's/^/        /' | tail -25; }
+skip(){ NSKIP=$((NSKIP+1)); SKIPPED="$SKIPPED
+  - $1: $2"; echo "  SKIP  $1  ($2)"; }
+# step NAME CMD...  - run, capture output, PASS/FAIL on exit status
+step(){ n=$1; shift; out=$("$@" 2>&1); if [ $? -eq 0 ]; then pass "$n"; else fail "$n" "$out"; fi; }
+
+echo "== WrathOS host tests ($(uname -sm), cc=${CC:-none}) =="
+
+# 1. syntax of every script (no .pyc is written into the tree)
+for f in run.sh tools/wrath tests/kconfig-check.sh overlay/etc/udhcpc.script overlay/bin/*; do
+  head -1 "$f" | grep -q 'bash' && sh_=bash || sh_=sh
+  case "$(head -1 "$f")" in "#!"*) ;; *) continue;; esac
+  step "syntax $f" "$sh_" -n "$f"; done
+for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh; do step "syntax $f" bash -n "$f"; done
+if command -v python3 >/dev/null 2>&1; then
+  for f in tools/initramfs.py tests/host/test_wrathinit.py; do
+    step "syntax $f" python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])" "$f"; done
+else skip "python3 tools" "python3 not installed"; fi
+
+# 2. the shipped initramfs: lint (ownership, setuid, world-writable, required executables) and byte-exact round-trip
+if command -v python3 >/dev/null 2>&1; then
+  step "initramfs lint"       python3 -B tools/initramfs.py check initramfs.cpio.gz
+  step "initramfs round-trip" python3 -B tools/initramfs.py roundtrip initramfs.cpio.gz
+else skip "initramfs lint" "python3 not installed"; fi
+
+# 3. kernel config checks (static: reads kernel.config, never builds)
+step "kernel.config checks" sh tests/kconfig-check.sh
+
+# 4. wrathinit: -Werror build, then unit tests against the REAL src/wrathinit.c
+if [ -z "$CC" ]; then skip "wrathinit tests" "no C compiler"; skip "bare unit tests" "no C compiler"
+else
+  step "wrathinit.c builds warning-free (-Wall -Wextra -Wshadow -Wconversion -Werror)" \
+    "$CC" -std=gnu11 -fsyntax-only -Wall -Wextra -Wshadow -Wconversion -Werror src/wrathinit.c
+  if "$CC" -O1 -g -w -o "$W/unit_wrathinit" tests/host/unit_wrathinit.c 2>"$W/cc.err"; then
+    mkdir "$W/scratch"; out=$("$W/unit_wrathinit" "$W/scratch" 2>&1); rc=$?
+    np=$(printf '%s\n' "$out" | grep -c ' PASS'); nf=$(printf '%s\n' "$out" | grep -c ' FAIL')
+    if [ $rc -eq 0 ] && [ "$nf" -eq 0 ]; then pass "wrathinit unit tests ($np checks)"; else fail "wrathinit unit tests ($np pass, $nf fail)" "$(printf '%s\n' "$out" | grep FAIL)"; fi
+  else fail "wrathinit unit tests: compile" "$(cat "$W/cc.err")"; fi
+
+  # 5. bare-metal kernel logic (bare/wlib.h), strict flags
+  if "$CC" -O1 -g -Wall -Wextra -Wshadow -Wconversion -Werror -o "$W/unit_bare" tests/host/unit_bare.c 2>"$W/cc.err"; then
+    out=$("$W/unit_bare" 2>&1); rc=$?
+    np=$(printf '%s\n' "$out" | grep -c ' PASS'); nf=$(printf '%s\n' "$out" | grep -c ' FAIL')
+    if [ $rc -eq 0 ] && [ "$nf" -eq 0 ] && [ "$np" -gt 0 ]; then pass "bare wlib.h unit tests ($np checks)"; else fail "bare wlib.h unit tests ($np pass, $nf fail)" "$(printf '%s\n' "$out" | grep FAIL)"; fi
+  else fail "bare unit tests: compile" "$(cat "$W/cc.err")"; fi
+fi
+
+# 6. bare kernel cross-compile check (only when an AArch64 toolchain exists; this compiles, it does not boot)
+if command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1 && command -v llvm-objcopy >/dev/null 2>&1 \
+   && clang -print-targets 2>/dev/null | grep -q aarch64; then
+  cp -R bare "$W/bare-cc" && step "bare kernel cross-builds (clang, aarch64, -Wall -Wextra -Werror)" \
+    make -C "$W/bare-cc" TOOLCHAIN=clang EXTRA=-Werror wrath-core.elf
+elif command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+  cp -R bare "$W/bare-cc" && step "bare kernel cross-builds (gcc, aarch64)" make -C "$W/bare-cc" EXTRA="-Werror -fno-tree-loop-distribute-patterns" wrath-core.elf
+else skip "bare kernel cross-build" "no aarch64 clang/lld or aarch64-linux-gnu-gcc"; fi
+
+# 7. PID-1 behaviour of the real wrathinit main loop (signals, zombies, admin parsing, ...) in a pid namespace
+if [ "$(id -u)" != 0 ]; then skip "wrathinit PID-1 suite" "not root (needs unshare --pid)"
+elif ! command -v unshare >/dev/null 2>&1; then skip "wrathinit PID-1 suite" "unshare not installed"
+elif ! unshare --fork --pid --mount-proc --kill-child true >/dev/null 2>&1; then skip "wrathinit PID-1 suite" "pid namespaces not permitted here (container/sandbox?)"
+elif ! command -v python3 >/dev/null 2>&1; then skip "wrathinit PID-1 suite" "python3 not installed"
+else
+  out=$(PYTHONDONTWRITEBYTECODE=1 python3 -B tests/host/test_wrathinit.py 2>&1); rc=$?
+  if [ $rc -eq 0 ]; then pass "wrathinit PID-1 suite ($(printf '%s\n' "$out" | sed -n 's/^Ran \([0-9]*\) tests.*/\1/p') tests)"; else fail "wrathinit PID-1 suite" "$out"; fi
+fi
+
+echo "== $NPASS passed, $NFAIL failed, $NSKIP skipped =="
+[ $NSKIP -gt 0 ] && printf 'SKIPPED (not run, therefore NOT evidence of anything):%s\n' "$SKIPPED"
+echo "NOT covered by any host test: booting the kernel/initramfs (QEMU), networking, the bare-metal ELF on QEMU, build.sh, CI. See docs/TESTING.md."
+[ $NFAIL -eq 0 ]

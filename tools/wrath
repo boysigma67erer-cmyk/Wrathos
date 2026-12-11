@@ -1,0 +1,53 @@
+#!/bin/sh
+# wrath - WrathOS developer CLI. POSIX sh; runs on Linux, macOS, WSL and Termux (no root needed).
+# Every script is started through sh/bash explicitly, so a checkout that lost its exec bits
+# (tarballs, Android shared storage) still works.
+R=$(cd "$(dirname "$0")/.." && pwd); cd "$R" || exit 1
+prop(){ if command -v getprop >/dev/null 2>&1; then getprop "$1"; elif command -v adb >/dev/null 2>&1; then adb shell getprop "$1" | tr -d '\r'; fi; }
+
+t_kconfig(){ out=$(sh tests/kconfig-check.sh); rc=$?
+  printf '%s\n' "$out" | grep -vE '^PASS'
+  if [ $rc -eq 0 ]; then echo "KCONFIG PASS (GAPs are tracked, not hidden)"; else echo "KCONFIG FAIL"; fi; return $rc; }
+t_initramfs(){ python3 tools/initramfs.py check initramfs.cpio.gz && python3 tools/initramfs.py roundtrip initramfs.cpio.gz; }
+t_host(){ sh tests/host-tests.sh; }
+t_boot(){ bash tests/boot-test.sh; }
+t_net(){ bash tests/net-test.sh; }
+t_bare(){ bash tests/bare-test.sh; }
+
+case "$1" in
+doctor)
+  echo "WrathOS doctor ($(uname -sm))"; [ -d /data/data/com.termux ] && echo "env: Termux (no root; PRoot/QEMU-TCG only, cannot boot real kernels natively)"
+  for c in qemu-system-aarch64 aarch64-linux-gnu-gcc make curl cpio bash python3 cc unshare; do
+    if command -v $c >/dev/null 2>&1; then echo "  ok      $c"; else echo "  MISSING $c"; fi; done
+  [ -e /dev/kvm ] && echo "  kvm available" || echo "  no /dev/kvm (QEMU uses slower software emulation; fine for tests)"
+  [ "$(id -u 2>/dev/null)" = 0 ] && echo "  root: yes (host PID-1 tests can run)" || echo "  root: no (tests/host PID-1 tests will be SKIPPED; unit tests still run)"
+  echo "  need for run/test boot: qemu-system-aarch64 | host tests: python3 + cc (+root, unshare) | build: the rest (use a remote Linux builder or CI on Termux)";;
+device-check)
+  echo "WrathOS device-check (READ-ONLY: changes nothing, unlocks nothing, flashes nothing)"
+  if ! command -v getprop >/dev/null 2>&1 && ! command -v adb >/dev/null 2>&1; then echo "Run inside Termux on the phone, or connect via adb."; exit 1; fi
+  for k in ro.product.manufacturer ro.product.model ro.board.platform ro.hardware ro.product.cpu.abilist ro.build.version.release ro.build.version.sdk ro.boot.flash.locked ro.boot.verifiedbootstate ro.boot.vbmeta.device_state ro.boot.slot_suffix ro.boot.dynamic_partitions ro.treble.enabled ro.virtual_ab.enabled; do printf '  %-34s %s\n' "$k" "$(prop $k)"; done
+  echo "  kernel: $(uname -r)"
+  L=$(prop ro.boot.flash.locked); V=$(prop ro.boot.verifiedbootstate)
+  case "$L" in 1) echo "FACT: bootloader reports LOCKED. WrathOS cannot be installed; unlocking is vendor-controlled and erases data.";; 0) echo "FACT: bootloader reports UNLOCKED. Still NOT proof of support: needs kernel/driver/firmware work (docs/DEVICE_COMPATIBILITY.md).";; *) echo "FACT: lock state not reported; unknown.";; esac
+  echo "Verified boot state: ${V:-unknown}";;
+audit)
+  echo "== files =="; find . -type f -not -path './.git/*' -not -path './work/*' -not -name '*.pyc' | sort | while IFS= read -r f; do printf '%8s  %s\n' "$(wc -c <"$f")" "$f"; done
+  echo "== source lines =="; wc -l src/*.c bare/*.c bare/*.S overlay/bin/* tools/wrath tools/initramfs.py tests/*.sh tests/host/*.c tests/host/*.h tests/host/*.py run.sh build.sh 2>/dev/null | tail -1
+  echo "== TODO/FIXME =="; grep -rnE "TODO|FIXME" src bare tools tests overlay 2>/dev/null || echo "none"
+  echo "== kernel config =="; sh tests/kconfig-check.sh | grep -vE '^PASS' || true
+  echo "== initramfs =="; python3 tools/initramfs.py check initramfs.cpio.gz;;
+test)
+  case "${2:-all}" in
+    kconfig) t_kconfig;;
+    initramfs) t_initramfs;;
+    host) t_host;;
+    boot) t_boot;;
+    net) t_net;;
+    bare) t_bare;;
+    all) rc=0; t_kconfig || rc=1; t_initramfs || rc=1; t_host || rc=1; t_boot || rc=1; exit $rc;;
+    *) echo "usage: wrath test [kconfig|initramfs|host|boot|net|bare|all]   (all = kconfig+initramfs+host+boot)"; exit 2;; esac;;
+run) shift; exec sh ./run.sh "$@";;
+build) exec bash ./build.sh;;
+version) echo "WrathOS 1.2 (Linux 6.6 + wrathinit)";;
+*) echo "usage: wrath <doctor|device-check|audit|test [kconfig|initramfs|host|boot|net|bare|all]|run [--net|--admin|--bare]|build|version>"; exit 2;;
+esac

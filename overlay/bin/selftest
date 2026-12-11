@@ -1,0 +1,32 @@
+#!/bin/sh
+# WrathOS in-guest security selftest. Run as the unprivileged user. Prints TEST <name> PASS|FAIL.
+p=0; f=0
+ok(){ echo "TEST $1 PASS"; p=$((p+1)); }
+no(){ echo "TEST $1 FAIL"; f=$((f+1)); }
+t(){ n=$1; shift; if "$@" >/dev/null 2>&1; then ok "$n"; else no "$n"; fi; }      # must succeed
+x(){ n=$1; shift; if "$@" >/dev/null 2>&1; then no "$n"; else ok "$n"; fi; }      # must be refused
+eq(){ n=$1; f1=$2; v=$3; [ "$(cat $f1 2>/dev/null)" = "$v" ] && ok "$n" || no "$n"; }
+t  user-unprivileged      test "$(id -u)" != 0
+t  no-new-privs           grep -q 'NoNewPrivs:.1' /proc/self/status
+x  cannot-regain-root     su -c id
+x  proc-sys-readonly      sh -c 'echo 0 > /proc/sys/kernel/kptr_restrict'
+eq kptr-restrict          /proc/sys/kernel/kptr_restrict 2
+eq dmesg-restrict         /proc/sys/kernel/dmesg_restrict 1
+eq ptrace-scope           /proc/sys/kernel/yama/ptrace_scope 3
+eq aslr                   /proc/sys/kernel/randomize_va_space 2
+x  dmesg-denied           dmesg
+t  proc-pid1-hidden         test ! -e /proc/1
+t  proc-mounted-hidepid   sh -c 'grep " /proc " /proc/mounts | grep -Eq "hidepid=(2|invisible)"'
+t  tmp-writable           cp /bin/busybox /tmp/bb
+x  tmp-noexec             /tmp/bb true
+x  shm-noexec             sh -c 'cp /bin/busybox /dev/shm/bb && /dev/shm/bb true'
+t  home-is-tmpfs          sh -c 'grep -q " /home/user tmpfs " /proc/mounts'
+t  no-disks-mounted       sh -c '! grep -q " /dev/vd" /proc/mounts'
+t  hostname-random        sh -c 'hostname | grep -Eq "^wrath-[0-9a-f]{6}$"'
+t  net-offline-default    sh -c 'test -z "$(ls /sys/class/net | grep -Ev "^(lo|sit0)$")"'
+t  no-setuid-files        sh -c 'test -z "$(find / -xdev -perm -4000 2>/dev/null)"'
+x  cannot-mount           mount -t tmpfs x /mnt
+x  cannot-signal-init     kill -0 1
+t  no-dev-mem             test ! -e /dev/mem
+echo "SELFTEST DONE pass=$p fail=$f"
+[ "$f" -eq 0 ]
