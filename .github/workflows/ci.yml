@@ -37,7 +37,7 @@ jobs:
       - name: bare-metal kernel (UNVERIFIED test, may need fixes on first run)
         continue-on-error: true
         run: bash tests/bare-test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: wrathos-build
