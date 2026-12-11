@@ -24,7 +24,9 @@ jobs:
       - name: rebuild kernel + wrathinit + initramfs, bare kernel
         run: |
           ./build.sh
-          make -C bare
+          # "clean all", not plain make: a git checkout gives the committed wrath-core.elf a fresh mtime,
+          # so plain make thinks it is up to date and silently tests the OLD binary (seen in the first CI run).
+          make -C bare clean all
       - name: static checks on the rebuilt tree
         run: sh tools/wrath test kconfig && sh tools/wrath test initramfs
       - name: boot + selftest (the 1.1 claim, first reproduction)
