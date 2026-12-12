@@ -1,0 +1,78 @@
+# WrathAI CI. Every step is mandatory. The "inference" job runs a REAL llama.cpp server with a REAL model
+# (downloaded from Hugging Face and verified against the SHA-256 pinned in wrathai/models.json), so a green run
+# means real local inference worked on this runner. Numbers printed here are GitHub-runner numbers, not phone numbers.
+name: wrathai
+on:
+  push:
+    paths: ['wrathai/**', 'tests/wrathai/**', '.github/workflows/wrathai.yml']
+  pull_request:
+    paths: ['wrathai/**', 'tests/wrathai/**', '.github/workflows/wrathai.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # llama.cpp release tag b13190, pinned by commit so the tag cannot be moved under us. MIT-licensed.
+  LLAMA_CPP_COMMIT: e43fe3ba5c48839c749b328a44ea35cd85ce93df
+  WRATHAI_HOME: ${{ github.workspace }}/.wrathai-home
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: unit tests (protocol-level fake server; does not prove a model works)
+        run: python3 -B -W error::ResourceWarning tests/wrathai/test_wrathai.py
+  inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake build-essential
+      - name: llama.cpp at the pinned commit
+        run: |
+          set -eu
+          git init llama.cpp && cd llama.cpp
+          git remote add origin https://github.com/ggml-org/llama.cpp
+          git fetch --depth 1 origin "$LLAMA_CPP_COMMIT"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$LLAMA_CPP_COMMIT"
+          echo "llama.cpp $(git rev-parse HEAD); license file starts:"; head -n 3 LICENSE
+      - uses: actions/cache@v6
+        with:
+          path: llama.cpp/build
+          key: llama-server-${{ env.LLAMA_CPP_COMMIT }}-ubuntu24-x86_64-portable
+      - name: build llama-server (portable CPU build, no curl, no network features)
+        run: |
+          set -eu
+          cd llama.cpp
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF
+          cmake --build build --target llama-server -j"$(nproc)"
+          ./build/bin/llama-server --version 2>&1 | head -n 3
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.WRATHAI_HOME }}/models
+          key: wrathai-model-${{ hashFiles('wrathai/models.json') }}
+      - name: install the model (downloads only if not cached; SHA-256 is checked either way)
+        run: |
+          python3 -B -m wrathai models install qwen3-1.7b-q4_k_m --yes
+          python3 -B -m wrathai models verify qwen3-1.7b-q4_k_m
+      - name: doctor
+        run: WRATHAI_LLAMA_SERVER="$PWD/llama.cpp/build/bin/llama-server" python3 -B -m wrathai doctor
+      - name: real inference integration test
+        run: WRATHAI_LLAMA_SERVER="$PWD/llama.cpp/build/bin/llama-server" python3 -B tests/wrathai/integration.py
+      - name: ask from the command line (end to end, real model)
+        run: |
+          WRATHAI_LLAMA_SERVER="$PWD/llama.cpp/build/bin/llama-server" python3 -B -m wrathai ask "In one sentence, what is an operating system kernel?" --max-tokens 80 --temperature 0 | tee ask.out
+          test -s ask.out
+      - name: benchmark (runner numbers, not phone numbers)
+        run: |
+          WRATHAI_LLAMA_SERVER="$PWD/llama.cpp/build/bin/llama-server" python3 -B -m wrathai bench --runs 3 --out bench.json
+          cat bench.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wrathai-bench
+          path: |
+            bench.json
+            .wrathai-home/integration-llama-server.log
+          if-no-files-found: warn
