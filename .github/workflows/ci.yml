@@ -16,24 +16,31 @@ jobs:
       - name: host tests (PID-1 suite needs root for unshare)
         run: sudo sh tests/host-tests.sh
   source-hashes:
-    # Corroborates the checksums of the upstream release tarballs from independent hosts, so they can be
-    # pinned in the repository (sources.sha256). Fails only if the hosts disagree. Read the "PIN" lines.
+    # Re-checks the pins in sources.sha256 against the upstream hosts. Fails if ANY reachable host serves a file
+    # that differs from the pin, or if no host is reachable at all. A single unreachable mirror is tolerated
+    # (busybox.net has refused connections from runners more than once); the build itself uses mirrors in turn.
     runs-on: ubuntu-24.04
     steps:
-      - name: download from upstream and mirrors, compare
+      - uses: actions/checkout@v7
+      - name: every pinned tarball matches what the upstream hosts serve
         run: |
           set -u; cd "$(mktemp -d)"; bad=0
-          h() { curl -fsSL --retry 3 --max-time 900 -o t.bin "$1" 2>/dev/null && sha256sum t.bin | cut -d' ' -f1 || echo UNAVAILABLE; }
-          check() {   # check NAME PUBLISHED_HASH_OR_EMPTY URL...
-            name=$1; pub=$2; shift 2; seen=""
-            for u in "$@"; do x=$(h "$u"); echo "  $name  $x  $u"; [ "$x" = UNAVAILABLE ] || seen="$seen $x"; done
-            [ -n "$pub" ] && { echo "  $name  $pub  (published checksum file)"; seen="$seen $pub"; }
-            n=$(printf '%s\n' $seen | sort -u | grep -c .)
-            if [ "$n" = 1 ]; then echo "PIN $name $(printf '%s\n' $seen | head -1)  (agreed by $(printf '%s\n' $seen | grep -c .) sources)"; else echo "DISAGREE or no data for $name"; bad=1; fi; }
-          pub=$(curl -fsSL --retry 3 https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc | grep -E '^[0-9a-f]{64}  linux-6\.6\.tar\.xz$' | cut -d' ' -f1)
-          check linux-6.6.tar.xz "$pub" https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirror.csclub.uwaterloo.ca/kernel.org/linux/kernel/v6.x/linux-6.6.tar.xz
-          pub=$(curl -fsSL --retry 3 https://busybox.net/downloads/busybox-1.36.1.tar.bz2.sha256 | cut -d' ' -f1 | grep -E '^[0-9a-f]{64}$')
-          check busybox-1.36.1.tar.bz2 "$pub" https://busybox.net/downloads/busybox-1.36.1.tar.bz2 https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2
+          want() { awk -v f="$1" '$1 !~ /^#/ && $2 == f { print $1 }' "$GITHUB_WORKSPACE/sources.sha256"; }
+          verify() {   # verify NAME URL...
+            name=$1; shift; w=$(want "$name"); agree=0; mismatch=0
+            [ -n "$w" ] || { echo "FAIL: no pin for $name"; bad=1; return; }
+            for u in "$@"; do
+              if curl -fsSL --connect-timeout 20 --retry 2 --max-time 600 -o t.bin "$u" 2>/dev/null; then
+                got=$(sha256sum t.bin | cut -d' ' -f1)
+                if [ "$got" = "$w" ]; then echo "  match        $name  $u"; agree=$((agree+1))
+                else echo "  MISMATCH     $name  $u  (got $got)"; mismatch=$((mismatch+1)); fi
+              else echo "  unreachable  $name  $u"; fi
+            done
+            echo "RESULT $name: $agree host(s) match the pin, $mismatch mismatch"
+            [ "$mismatch" = 0 ] && [ "$agree" -ge 1 ] || bad=1
+          }
+          verify linux-6.6.tar.xz https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirror.csclub.uwaterloo.ca/kernel.org/linux/kernel/v6.x/linux-6.6.tar.xz
+          verify busybox-1.36.1.tar.bz2 https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2 https://busybox.net/downloads/busybox-1.36.1.tar.bz2
           exit $bad
   reproducible:
     # Two clean builds from the pinned tarballs (same path, same SOURCE_DATE_EPOCH) must give bit-identical
@@ -78,6 +85,8 @@ jobs:
         run: sh tools/wrath test kconfig && sh tools/wrath test initramfs
       - name: boot + in-guest selftest
         run: bash tests/boot-test.sh
+      - name: root-shell decision in the booted guest (admin=0, admin=off, admin=maybe, adminx must NOT give root)
+        run: bash tests/admin-test.sh
       - name: networking (DHCP address, route, DNS, MAC)
         run: bash tests/net-test.sh
       - name: bare-metal kernel built by gcc boots and recovers from a fault

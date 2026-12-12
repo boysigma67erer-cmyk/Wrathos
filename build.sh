@@ -50,7 +50,7 @@ fetch() {
   if [ ! -f "$tb" ]; then
     for u in "$@"; do
       rm -f "$tb.part"
-      if curl -fsSL --retry 3 --max-time 1500 "$u" -o "$tb.part"; then
+      if curl -fsSL --connect-timeout 20 --retry 2 --max-time 1500 "$u" -o "$tb.part"; then
         got=$(sha256sum "$tb.part" | cut -d' ' -f1)
         if [ "$got" = "$want" ]; then mv "$tb.part" "$tb"; ok=1; break; fi
         echo "SHA-256 mismatch from $u: got $got, expected $want" >&2
@@ -74,7 +74,7 @@ quiet() { # quiet LOGFILE cmd...: silent on success, last lines of the log on fa
 
 # 1. BusyBox (static)
 fetch busybox-1.36.1.tar.bz2 busybox-1.36.1 \
-  https://busybox.net/downloads/busybox-1.36.1.tar.bz2 https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2
+  https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2 https://busybox.net/downloads/busybox-1.36.1.tar.bz2
 ( cd busybox-1.36.1
   quiet ../busybox-defconfig.log make defconfig
   sed -i 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/;s/^CONFIG_TC=y/# CONFIG_TC is not set/' .config

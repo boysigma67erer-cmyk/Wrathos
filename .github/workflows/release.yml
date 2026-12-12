@@ -1,0 +1,63 @@
+# Experimental / release-candidate releases. Runs when a tag like v1.2.0-exp.1 or v1.3.0-rc.1 is pushed (by the
+# project owner), or manually as a DRY RUN (builds, tests and uploads a workflow artifact; creates no release).
+# Nothing is published unless every test passes. Stable tags (no -exp./-rc. suffix) are refused until the stable
+# criteria in docs/RELEASING.md are met. Artifacts are checksummed (SHA256SUMS); they are NOT signed yet.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write        # only to create the release for a pushed tag; a dry run never uses it
+    steps:
+      - run: git config --global init.defaultBranch main
+      - uses: actions/checkout@v7
+      - name: tag policy
+        if: github.ref_type == 'tag'
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v[0-9]*.[0-9]*.[0-9]*-exp.[0-9]*|v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]*) echo "tag $GITHUB_REF_NAME: pre-release, allowed";;
+            *) echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z-exp.N or vX.Y.Z-rc.N. Stable releases are not allowed until docs/RELEASING.md criteria are met."; exit 1;;
+          esac
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu python3 clang lld llvm
+      - name: host tests
+        run: sudo sh tests/host-tests.sh
+      - name: build from pinned sources
+        run: |
+          ./build.sh
+          make -C bare clean all
+      - name: boot, root-shell, networking and bare-kernel tests on the exact files being released
+        run: |
+          sh tools/wrath test kconfig && sh tools/wrath test initramfs
+          bash tests/boot-test.sh && bash tests/admin-test.sh && bash tests/net-test.sh && bash tests/bare-test.sh
+      - name: stage release files and checksums
+        run: |
+          set -eu
+          mkdir dist
+          cp Image initramfs.cpio.gz bare/wrath-core.elf sources.sha256 work/kernel.resolved.config work/TOOLCHAIN.txt work/OUTPUTS.sha256 dist/
+          cp work/dl/linux-6.6.tar.xz work/dl/busybox-1.36.1.tar.bz2 dist/     # corresponding upstream source (GPL)
+          cp LICENSE NOTICE.md docs/KNOWN_ISSUES.md dist/
+          ( cd dist && sha256sum * | grep -v SHA256SUMS > SHA256SUMS && cat SHA256SUMS )
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wrathos-release-candidate-files
+          path: dist/
+      - name: publish pre-release (tag pushes only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          **EXPERIMENTAL pre-release ($GITHUB_REF_NAME).** WrathOS is a QEMU base-system lab, not a phone OS: no launcher, apps,
+          update system, encryption or hardware support. Do not flash anything with these files.
+          Verify downloads with \`sha256sum -c SHA256SUMS\`. Files are checksummed but **not signed**.
+          Read KNOWN_ISSUES.md (attached) before using. The unmodified upstream Linux and BusyBox source tarballs used for
+          this build are attached (GPL corresponding source); see NOTICE.md.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag --title "WrathOS $GITHUB_REF_NAME" --notes-file notes.md --generate-notes dist/*

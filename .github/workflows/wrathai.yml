@@ -22,7 +22,12 @@ jobs:
       - name: unit tests (protocol-level fake server; does not prove a model works)
         run: python3 -B -W error::ResourceWarning tests/wrathai/test_wrathai.py
   inference:
-    runs-on: ubuntu-24.04
+    # x86-64 and ARM64 (GitHub's Arm runner, a cloud server CPU - still NOT a phone).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -40,7 +45,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: llama.cpp/build
-          key: llama-server-${{ env.LLAMA_CPP_COMMIT }}-ubuntu24-x86_64-portable
+          key: llama-server-${{ env.LLAMA_CPP_COMMIT }}-${{ matrix.os }}-${{ runner.arch }}-portable
       - name: build llama-server (portable CPU build, no curl, no network features)
         run: |
           set -eu
@@ -48,6 +53,8 @@ jobs:
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF
           cmake --build build --target llama-server -j"$(nproc)"
           ./build/bin/llama-server --version 2>&1 | head -n 3
+          echo "--- authentication options of this llama-server build:"
+          ./build/bin/llama-server --help 2>&1 | grep -iE -A1 "api-key|ssl" | head -n 20
       - uses: actions/cache@v6
         with:
           path: ${{ env.WRATHAI_HOME }}/models
@@ -71,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: wrathai-bench
+          name: wrathai-bench-${{ matrix.os }}
           path: |
             bench.json
             .wrathai-home/integration-llama-server.log

@@ -23,7 +23,7 @@ for f in run.sh tools/wrath tests/kconfig-check.sh overlay/etc/udhcpc.script ove
   head -1 "$f" | grep -q 'bash' && sh_=bash || sh_=sh
   case "$(head -1 "$f")" in "#!"*) ;; *) continue;; esac
   step "syntax $f" "$sh_" -n "$f"; done
-for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh tests/build-fetch-test.sh; do step "syntax $f" bash -n "$f"; done
+for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh tests/build-fetch-test.sh tests/admin-test.sh; do step "syntax $f" bash -n "$f"; done
 if command -v python3 >/dev/null 2>&1; then
   for f in tools/initramfs.py tools/elfcheck.py tests/host/test_wrathinit.py; do
     step "syntax $f" python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])" "$f"; done
@@ -38,12 +38,17 @@ else skip "initramfs lint" "python3 not installed"; fi
 # 3. kernel config checks (static: reads kernel.config, never builds)
 step "kernel.config checks" sh tests/kconfig-check.sh
 step "build.sh source pinning (hash mismatch, mirrors, cache, stale tree)" bash tests/build-fetch-test.sh
+step "run.sh options against a stub qemu (typos refused, WRATH_APPEND validated)" sh tests/run-sh-test.sh
 
 # 4. wrathinit: -Werror build, then unit tests against the REAL src/wrathinit.c
 if [ -z "$CC" ]; then skip "wrathinit tests" "no C compiler"; skip "bare unit tests" "no C compiler"
 else
   step "wrathinit.c builds warning-free (-Wall -Wextra -Wshadow -Wconversion -Werror)" \
     "$CC" -std=gnu11 -fsyntax-only -Wall -Wextra -Wshadow -Wconversion -Werror src/wrathinit.c
+  if command -v clang >/dev/null 2>&1; then
+    step "clang static analyzer: src/wrathinit.c (warnings are errors)" clang --analyze -Xanalyzer -analyzer-werror -std=gnu11 -o /dev/null src/wrathinit.c
+    step "clang static analyzer: bare/wlib.h (via the unit harness)" clang --analyze -Xanalyzer -analyzer-werror -std=gnu11 -o /dev/null tests/host/unit_bare.c
+  else skip "clang static analyzer" "clang not installed"; fi
   if "$CC" -O1 -g -w -o "$W/unit_wrathinit" tests/host/unit_wrathinit.c 2>"$W/cc.err"; then
     mkdir "$W/scratch"; out=$("$W/unit_wrathinit" "$W/scratch" 2>&1); rc=$?
     np=$(printf '%s\n' "$out" | grep -c ' PASS'); nf=$(printf '%s\n' "$out" | grep -c ' FAIL')

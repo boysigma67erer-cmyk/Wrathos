@@ -5,7 +5,7 @@
 #   sh run.sh --net      Linux with NAT'd network (random MAC, DNS 9.9.9.9)
 #   sh run.sh --admin    root shell instead of unprivileged user
 #   sh run.sh --bare     tiny from-scratch AArch64 kernel (no Linux)
-# Environment: MEM=<MiB of guest RAM, default 512>.
+# Environment: MEM=<MiB of guest RAM, default 512>.  WRATH_APPEND="args" adds kernel arguments (testing; letters, digits, _ = , . - only).
 # Exit QEMU: Ctrl+A then X.  Everything is RAM-only; nothing is saved.
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$SELF")" || exit 1
@@ -15,6 +15,8 @@ command -v qemu-system-aarch64 >/dev/null || {
   else echo "Install qemu-system-aarch64 (apt/brew/winget install qemu)"; exit 1; fi; }
 NIC="-nic none"; X=""; MEM=${MEM:-512}
 case $MEM in ''|*[!0-9]*) echo "MEM must be a number of MiB, got '$MEM'"; exit 2;; esac
+case ${WRATH_APPEND:-} in *[!A-Za-z0-9_=,.\ -]*) echo "WRATH_APPEND may only contain letters, digits and _ = , . - and spaces" >&2; exit 2;; esac
+[ -n "${WRATH_APPEND:-}" ] && X="$X $WRATH_APPEND"
 # Parse every option before starting anything, so a typo can never silently change the security posture.
 for a in "$@"; do case $a in
   --net) NIC="-nic user"; X="$X net=on";;

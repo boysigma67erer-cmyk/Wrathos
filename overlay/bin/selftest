@@ -28,5 +28,19 @@ t  no-setuid-files        sh -c 'test -z "$(find / -xdev -perm -4000 2>/dev/null
 x  cannot-mount           mount -t tmpfs x /mnt
 x  cannot-signal-init     kill -0 1
 t  no-dev-mem             test ! -e /dev/mem
+# 1.2 hardening written by wrathinit (checked in the booted guest, as the unprivileged user)
+eq icmp-echo-ignored      /proc/sys/net/ipv4/icmp_echo_ignore_all 1
+eq tcp-syncookies         /proc/sys/net/ipv4/tcp_syncookies 1
+eq suid-dumpable          /proc/sys/fs/suid_dumpable 0
+eq protected-symlinks     /proc/sys/fs/protected_symlinks 1
+eq protected-hardlinks    /proc/sys/fs/protected_hardlinks 1
+eq protected-fifos        /proc/sys/fs/protected_fifos 2
+eq protected-regular      /proc/sys/fs/protected_regular 2
+for c in all default lo; do
+  eq redirects-off-$c       /proc/sys/net/ipv4/conf/$c/accept_redirects 0
+  eq source-route-off-$c    /proc/sys/net/ipv4/conf/$c/accept_source_route 0
+  eq send-redirects-off-$c  /proc/sys/net/ipv4/conf/$c/send_redirects 0
+done
+eq rp-filter-default      /proc/sys/net/ipv4/conf/default/rp_filter 1
 echo "SELFTEST DONE pass=$p fail=$f"
 [ "$f" -eq 0 ]
