@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (2026-12-13) — build integrity and WrathAI 0.1.0
+- `build.sh`: official BusyBox/Linux tarballs, SHA-256 pins in `sources.sha256` are mandatory (fail closed), cached tarballs re-hashed, extracted trees reused only with the matching stamp, deterministic inputs, toolchain and output hashes recorded in `work/`. CI job `reproducible` shows two clean builds are bit-identical.
+- `tools/wrath test all` now includes net and bare; un-runnable tests are SKIPPED, `--strict` fails on skips.
+- WrathAI 0.1.0 (`wrathai/`, `docs/wrathai/`, `.github/workflows/wrathai.yml`): local assistant on llama.cpp (commit e43fe3b) and Qwen3-1.7B Q4_K_M. Real inference verified in CI.
+
 ## 1.2 (2026-12-12) — bug-fix, test-infrastructure and licensing release
 Written in a sandbox with no QEMU/AArch64 toolchain, then verified by GitHub Actions (rebuild from source, QEMU boot 22/22, networking, bare-kernel tests; run ids in STATUS.md). **The committed `Image` and the `init` inside `initramfs.cpio.gz` are still the old binaries**; CI-built ones are workflow artifacts. See STATUS.md.
 

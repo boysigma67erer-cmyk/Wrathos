@@ -13,7 +13,10 @@ Chosen because it matches the licenses of the Linux kernel and BusyBox that Wrat
 | BusyBox | 1.36.1 (unmodified; static build; configuration: `defconfig` + `CONFIG_STATIC=y`, `CONFIG_TC` off) | GPL-2.0-only | https://busybox.net |
 | `/bin/busybox` links its C library statically (see `build.sh` for the toolchain) | the cross-toolchain's libc and its license apply to the static binary | see toolchain | |
 
-**Corresponding source.** WrathOS applies **no source patches** to Linux or BusyBox. The corresponding source of any binary built from this repository is: the unmodified upstream release listed above (URLs and SHA-256 in `sources.sha256` once pinned), plus `kernel.config`, `overlay/`, `src/` and `build.sh` from the matching commit. If you received a WrathOS binary and cannot get the source this way, open an issue and it will be provided. (This is a statement of intent by the project, not legal advice; hosting copies of the upstream tarballs next to each release is planned.)
+**Corresponding source.** WrathOS applies **no source patches** to Linux or BusyBox. The corresponding source of any binary built from this repository is: the unmodified upstream release listed above (official tarball names and SHA-256 in `sources.sha256`; URLs in `build.sh`), plus `kernel.config`, `overlay/`, `src/` and `build.sh` from the matching commit. If you received a WrathOS binary and cannot get the source this way, open an issue and it will be provided. (This is a statement of intent by the project, not legal advice; hosting copies of the upstream tarballs next to each release is planned.)
+
+## WrathAI (`wrathai/`)
+WrathAI's own code is GPL-2.0-or-later like the rest. It does **not** include or redistribute any third-party code or model: the llama.cpp runtime (MIT, pinned commit in `.github/workflows/wrathai.yml`) is built by the user/CI, and the model file (Qwen3-1.7B GGUF, Apache-2.0 per its model cards) is downloaded on the user's explicit request after a SHA-256 check. Their licenses apply to those downloads; see `docs/wrathai/WRATHAI_MODELS.md`.
 
 ## Not bundled
 No Google Play Services, no proprietary firmware, no proprietary apps. QEMU, GCC, LLVM, Python and the GitHub Actions images are build/test tools and are not distributed.
