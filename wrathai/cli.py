@@ -36,7 +36,8 @@ def cmd_models(a):
     if a.action == "verify":
         ok = models.verify(m, progress=_progress)
         sys.stderr.write("\n")
-        print(f"{m.id}: {'OK, SHA-256 matches the pinned hash' if ok else 'NOT VERIFIED (missing or hash mismatch)'}")
+        size = f", {models.path_of(m).stat().st_size} bytes" if models.path_of(m).is_file() else ""
+        print(f"{m.id}: {'OK, SHA-256 matches the pinned hash' if ok else 'NOT VERIFIED (missing or hash mismatch)'}{size}")
         return 0 if ok else 1
     if a.action == "install":
         if models.path_of(m).is_file() and models.verify(m):

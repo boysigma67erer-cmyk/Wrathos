@@ -300,6 +300,25 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(stats["tokens_per_s_source"], "server timings")
         self.assertIsNotNone(stats["ttft_s"]); self.assertGreaterEqual(stats["total_s"], stats["ttft_s"])
 
+    def test_request_body_cache_prompt_and_thinking_flags(self):
+        with tempfile.TemporaryDirectory() as d:
+            cap = Path(d) / "cap.jsonl"; os.environ["FAKE_CAPTURE"] = str(cap)
+            try:
+                m = Path(d) / "m.gguf"; m.write_bytes(b"x")
+                with runtime.Server(FAKE, m, ctx=1024, threads=1) as s:
+                    list(client.stream_chat(s.port, [{"role": "user", "content": "x"}], {}))
+                    list(client.stream_chat(s.port, [{"role": "user", "content": "x"}], {}, cache_prompt=False, thinking=True, seed=7))
+            finally:
+                os.environ.pop("FAKE_CAPTURE")
+            a, b = [json.loads(l) for l in cap.read_text().splitlines()]
+        self.assertNotIn("cache_prompt", a); self.assertEqual(a["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertIs(b["cache_prompt"], False); self.assertEqual(b["chat_template_kwargs"], {"enable_thinking": True}); self.assertEqual(b["seed"], 7)
+
+    def test_bench_never_reuses_the_prompt_cache(self):
+        import inspect
+        from wrathai import bench
+        self.assertIn("cache_prompt=False", inspect.getsource(bench.run))
+
     def test_count_tokens_uses_the_server_tokenizer(self):
         self.assertEqual(client.count_tokens(self.srv.port, "a b c"), 3)
 

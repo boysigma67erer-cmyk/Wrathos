@@ -28,7 +28,7 @@ def count_tokens(port, text, timeout=30):
 
 
 def stream_chat(port, messages, stats, *, max_tokens=512, temperature=0.7, top_p=0.8, top_k=20, seed=None,
-                thinking=False, timeout=600):
+                thinking=False, cache_prompt=None, timeout=600):
     """Generator of (kind, text) with kind in {"content", "reasoning"}. `stats` (a dict) is filled in as it runs:
     ttft_s, total_s, content_chunks, completion_tokens, prompt_tokens, tokens_per_s (decode), prompt_tokens_per_s,
     finish_reason, chunk_times (monotonic offsets of every streamed chunk)."""
@@ -37,6 +37,8 @@ def stream_chat(port, messages, stats, *, max_tokens=512, temperature=0.7, top_p
             "stream_options": {"include_usage": True}, "chat_template_kwargs": {"enable_thinking": bool(thinking)}}
     if seed is not None:
         body["seed"] = seed
+    if cache_prompt is not None:
+        body["cache_prompt"] = bool(cache_prompt)      # False: reprocess the whole prompt (honest prefill timing)
     stats.update(ttft_s=None, total_s=None, content_chunks=0, completion_tokens=None, prompt_tokens=None,
                  tokens_per_s=None, prompt_tokens_per_s=None, finish_reason=None, chunk_times=[])
     t0 = time.monotonic()

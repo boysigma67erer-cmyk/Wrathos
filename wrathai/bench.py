@@ -34,7 +34,7 @@ def run(server, model, runs=3, max_tokens=96, prompts=PROMPTS):
         stats = {}
         text = "".join(t for k, t in client.stream_chat(
             server.port, [{"role": "user", "content": prompts[i % len(prompts)]}], stats,
-            max_tokens=max_tokens, temperature=0.0, top_k=1, seed=1, thinking=False) if k == "content")
+            max_tokens=max_tokens, temperature=0.0, top_k=1, seed=1, thinking=False, cache_prompt=False) if k == "content")
         n = stats["completion_tokens"] or len(stats["chunk_times"])
         results.append({"run": i + 1, "ttft_s": stats["ttft_s"], "total_s": stats["total_s"], "tokens": n,
                         "tokens_per_s": stats["tokens_per_s"], "tokens_per_s_source": stats.get("tokens_per_s_source"),

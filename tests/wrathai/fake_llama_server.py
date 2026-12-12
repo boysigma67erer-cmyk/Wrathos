@@ -8,7 +8,7 @@ produces "answers" other than a canned echo of the last user message. Nothing he
 WrathAI runs a model: that is shown only by tests/wrathai/integration.py against a real llama-server.
 
 Environment knobs: FAKE_REJECT_JINJA=1 (exit like an old llama.cpp that rejects --jinja), FAKE_DIE=1 (exit at once),
-FAKE_HTTP500=1 (answer chat requests with HTTP 500), FAKE_SLOW=<seconds> (delay before health turns ready).
+FAKE_HTTP500=1 (answer chat requests with HTTP 500), FAKE_SLOW=<seconds> (delay before health turns ready), FAKE_CAPTURE=<file> (append each chat request body).
 """
 import argparse
 import json
@@ -47,6 +47,9 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/v1/chat/completions":
             if os.environ.get("FAKE_HTTP500"):
                 return self._send(500, {"error": "boom"})
+            if os.environ.get("FAKE_CAPTURE"):
+                with open(os.environ["FAKE_CAPTURE"], "a") as cap:
+                    cap.write(json.dumps(body) + "\n")
             last = [m for m in body["messages"] if m["role"] == "user"][-1]["content"]
             words = ("echo: " + last).split()
             self.send_response(200)
