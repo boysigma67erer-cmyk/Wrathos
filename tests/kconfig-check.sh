@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Checks a kernel config (default: kernel.config). Output lines start with:
 #   PASS / FAIL  REQUIRE_* checks; any FAIL makes the script exit non-zero.
 #   GAP          known missing target (see docs/KNOWN_ISSUES.md): reported, never hidden, never fatal.

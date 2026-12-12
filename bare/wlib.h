@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* wlib.h - freestanding, hardware-free logic for wrath-core (the bare-metal AArch64 kernel).
  *
  * Included by kernel.c on the target AND by tests/host/unit_bare.c on the host, so it must not

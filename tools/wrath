@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # wrath - WrathOS developer CLI. POSIX sh; runs on Linux, macOS, WSL and Termux (no root needed).
 # Every script is started through sh/bash explicitly, so a checkout that lost its exec bits
 # (tarballs, Android shared storage) still works.

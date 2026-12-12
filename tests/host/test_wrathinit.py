@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Behavioural tests for src/wrathinit.c running as PID 1.
 
 The real wrathinit.c is compiled into tests/host/initharness.c with host-safe shims
@@ -66,7 +67,7 @@ def tearDownModule():
 class Init:
     """One wrathinit instance as PID 1 of its own pid namespace, console on a pty."""
 
-    def __init__(self, cmdline="console=ttyAMA0 quiet"):
+    def __init__(self, cmdline="console=ttyAMA0 quiet", extra_env=None):
         self.dir = tempfile.mkdtemp(prefix="wi-", dir=BUILD)
         os.chmod(self.dir, 0o755)
         self.log = os.path.join(self.dir, "log")
@@ -86,6 +87,7 @@ class Init:
             "WRATH_T_ROOT": os.path.join(self.dir, "root"),
             "WRATH_T_LOG": self.log,
         }
+        env.update(extra_env or {})
         self.err = open(os.path.join(self.dir, "stderr"), "w")
         self.proc = subprocess.Popen(
             ["unshare", "--fork", "--pid", "--mount-proc", "--kill-child", HARNESS],
@@ -214,8 +216,8 @@ class Init:
 
 
 class PidOneCase(unittest.TestCase):
-    def start(self, cmdline="console=ttyAMA0 quiet"):
-        i = Init(cmdline)
+    def start(self, cmdline="console=ttyAMA0 quiet", env=None):
+        i = Init(cmdline, env)
         self.addCleanup(i.close)
         return i
 
@@ -257,6 +259,45 @@ class SessionTests(PidOneCase):
         i.send("\x03")
         i.send("echo CC$((1+1))X\n")
         i.expect(r"CC2X", timeout=4)
+
+
+class MountTests(PidOneCase):
+    def log_text(self, i):
+        with open(i.log) as f:
+            return f.read()
+
+    def wait_log(self, i, needle, timeout=5.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            if needle in self.log_text(i):
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_mandatory_mount_failure_powers_off_instead_of_continuing(self):
+        # Previously a failed /proc (hidepid) or /tmp mount only printed a line and boot went on with
+        # weaker isolation than documented.
+        for dst in ("/proc", "/sys", "/dev", "/tmp", "/home/user"):
+            i = self.start(env={"WRATH_T_FAIL_MOUNT": dst})
+            self.assertTrue(self.wait_log(i, "REBOOT 0x4321fedc"), "no power-off after failed mandatory mount %s" % dst)
+            self.assertNotIn("[user]", self.log_text(i))
+
+    def test_optional_mount_failure_only_warns(self):
+        i = self.start(env={"WRATH_T_FAIL_MOUNT": "/dev/shm"})
+        i.sync()
+        self.assertEqual(i.run("id -u").split()[-1], "1000")
+        self.assertNotIn("REBOOT", self.log_text(i))
+
+
+class DhcpTests(PidOneCase):
+    def test_udhcpc_is_not_started_with_quit_after_lease(self):
+        # `-q` makes udhcpc exit after the first lease, so it would never renew it.
+        i = self.start("console=ttyAMA0 net=on")
+        i.sync()
+        with open(i.log) as f:
+            line = [l for l in f if l.startswith("SYSTEM udhcpc")][0]
+        self.assertNotRegex(line, r"\s-\w*q")
+        self.assertIn("-n", line)
 
 
 class ShutdownTests(PidOneCase):

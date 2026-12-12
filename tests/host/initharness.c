@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* PID-1 harness: runs the real wrathinit main loop with host-safe shims.
  * Run it ONLY inside a throw-away pid namespace:
  *     unshare --fork --pid --mount-proc --kill-child ./initharness

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Host-test shims for src/wrathinit.c.
  *
  * The REAL wrathinit.c is #included by the test programs after this header.
@@ -66,7 +67,10 @@ static DIR *t_opendir(const char *p) { char b[512]; return opendir(t_map(p, b, s
 static int t_access(const char *p, int m) { char b[512]; return access(t_map(p, b, sizeof b), m); }
 static int t_chmod(const char *p, mode_t m) { char b[512]; return chmod(t_map(p, b, sizeof b), m); }
 static int t_mount(const char *s, const char *d, const char *f, unsigned long fl, const void *o) {
-  (void)fl; (void)o; t_log("MOUNT %s %s %s\n", s ? s : "-", d, f ? f : "-"); return 0; }
+  (void)fl; (void)o; t_log("MOUNT %s %s %s\n", s ? s : "-", d, f ? f : "-");
+  const char *bad = getenv("WRATH_T_FAIL_MOUNT");          /* failure injection: this exact mount point fails */
+  if (bad && strcmp(bad, d) == 0) { errno = EPERM; return -1; }
+  return 0; }
 static int t_mkdir(const char *p, mode_t m) { (void)p; (void)m; return 0; }
 static int t_sethostname(const char *n, size_t l) { t_log("HOSTNAME %.*s\n", (int)l, n); return 0; }
 static void t_sync(void) {}

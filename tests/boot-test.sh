@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Boots WrathOS in QEMU, runs the in-guest selftest, checks clean power-off. Event-driven (no fixed sleeps).
 # WRATH_TIMEOUT_SCALE=3 stretches every timeout (software emulation on a phone is slow).
 cd "$(dirname "$0")/.." || exit 1

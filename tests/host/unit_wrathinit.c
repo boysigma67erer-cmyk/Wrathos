@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Unit tests for the non-signal logic in src/wrathinit.c (cmdline parsing,
  * sysctl hardening, network bring-up, randomness). Output: "UT <name> PASS|FAIL".
  * Everything is redirected into a scratch directory given as argv[1]; the host

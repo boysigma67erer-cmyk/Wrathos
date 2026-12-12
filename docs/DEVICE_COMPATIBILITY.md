@@ -12,7 +12,7 @@ Rules: hardware support is evaluated per device; universal compatibility is neve
 | Boot requirements | `qemu-system-aarch64 -M virt`, `Image` + `initramfs.cpio.gz` (`run.sh`) |
 | Driver status | virtio only (console/net/blk-less); no display, touch, audio, GPU, modem |
 | Working features | Serial console shell, optional user-mode networking (`--net`) |
-| Known problems | Boot/selftest results are from release 1.1 and **were not reproduced in 1.2** (no QEMU available there). Shipped `Image`/`init` predate 1.2 fixes. |
+| Known problems | Verified in CI (QEMU software emulation on an x86-64 runner): boot, 22/22 selftest, DHCP networking. Not run on Termux/ARM hardware. Committed `Image`/`init` predate 1.2 fixes (CI-built ones have them). |
 | Install requirements | none (not an install) |
 | Recovery procedure | Close QEMU (Ctrl+A, X). Nothing persists. |
 | Hardware tested | No (virtual) |

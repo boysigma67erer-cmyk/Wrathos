@@ -1,0 +1,13 @@
+name: Hardware report
+description: Report what you observed on a physical device (never flash a device because of this project's say-so)
+body:
+  - type: markdown
+    attributes: {value: "WrathOS has NO supported physical device yet. Use this form only for read-only observations (e.g. output of `tools/wrath device-check`). Do not report 'it works' for flashing; nothing here is an install guide."}
+  - type: input
+    id: model
+    attributes: {label: "Exact device model and SoC"}
+    validations: {required: true}
+  - type: textarea
+    id: out
+    attributes: {label: "Output of tools/wrath device-check"}
+    validations: {required: true}

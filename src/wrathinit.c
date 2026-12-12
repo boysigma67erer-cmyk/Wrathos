@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* wrathinit - PID 1 for WrathOS. Privacy-first: RAM-only, network off by default,
    hardened sysctls, random hostname/MAC, unprivileged no_new_privs session. */
 #define _GNU_SOURCE
@@ -38,8 +39,19 @@ static void on_sig(int s){ want = s; }
 static void on_chld(int s){ (void)s; }   /* only needs to exist so SIGCHLD wakes sigsuspend()/ppoll() */
 static void reopen_console(void){ int t=open("/dev/console",O_RDWR|O_NOCTTY); if(t>=0){ dup2(t,0); dup2(t,1); dup2(t,2); if(t>2) close(t); } }
 static void say(const char *s){ if(write(1,s,strlen(s))<0){} }
-static void mnt(const char *src,const char *dst,const char *fs,unsigned long fl,const char *opt){
-  mkdir(dst,0755); if(mount(src,dst,fs,fl,opt)&&errno!=EBUSY){ say("mount failed: "); say(dst); say("\n"); } }
+static void down(unsigned cmd);
+/* Returns 0 if dst is mounted afterwards (EBUSY = already mounted, e.g. by CONFIG_DEVTMPFS_MOUNT), -1 otherwise. */
+static int mnt(const char *src,const char *dst,const char *fs,unsigned long fl,const char *opt){
+  mkdir(dst,0755);
+  if(mount(src,dst,fs,fl,opt)&&errno!=EBUSY){ int e=errno; say("[mount] FAILED "); say(dst); say(": "); say(strerror(e)); say("\n"); return -1; }
+  return 0; }
+/* Mounts the privacy/security model depends on (hidepid /proc, /sys, /dev, private tmpfs for /tmp and the
+   user's home). Continuing without them would silently run a weaker system than the one documented, and a
+   PID 1 must not exit (kernel panic), so: say why, give the console time to flush, power off. */
+static void need(int rc,const char *dst){
+  if(rc==0) return;
+  say("[fatal] mandatory mount "); say(dst); say(" failed: refusing to run with reduced isolation. Powering off.\n");
+  sync(); sleep(3); down(RB_POWER_OFF); }
 
 /* Hex of `bytes` random bytes into o. Returns 0 on success, -1 if no randomness could be obtained
    (o is then ""). Never leaves uninitialised stack bytes in the result. */
@@ -86,9 +98,11 @@ static void setup_net(void){
   char dns[64]="9.9.9.9", dv[64];
   if(karg("dns",dv,sizeof dv)){ if(valid_dns(dv)) snprintf(dns,sizeof dns,"%s",dv); else say("[net] ignoring empty/invalid dns= (using 9.9.9.9)\n"); }
   FILE *f=fopen("/etc/resolv.conf","w"); if(f){ fprintf(f,"nameserver %s\n",dns); fclose(f); }
-  /* udhcpc exec()s the script itself; archives and Android storage drop mode bits, so do not trust them */
+  /* No -q: after the first lease udhcpc daemonizes and keeps renewing it (-q would exit and let the lease lapse).
+     -n: still fail fast if there is no answer, so the message below is truthful.
+     udhcpc exec()s the script itself; archives and Android storage drop mode bits, so do not trust them */
   if(access("/etc/udhcpc.script",X_OK)) chmod("/etc/udhcpc.script",0755);
-  if(system("udhcpc -i eth0 -n -q -s /etc/udhcpc.script >/dev/null 2>&1")){
+  if(system("udhcpc -i eth0 -n -p /run/udhcpc.pid -s /etc/udhcpc.script >/dev/null 2>&1")){
     say("[net] DHCP FAILED: eth0 is up (random MAC "); say(mac); say(") but has NO address or route\n"); return; }
   say("[net] ON, random MAC "); say(mac); say(", DNS "); say(dns); say("\n");
 }
@@ -152,20 +166,20 @@ int main(void){
   /* No signal(SIGINT,SIG_IGN) here: the kernel already drops default-action signals aimed at PID 1,
      and an ignored SIGINT would be inherited by the user's shell and every command it runs. */
   umask(077);
-  mnt("proc","/proc","proc",MS_NOSUID|MS_NODEV|MS_NOEXEC,"hidepid=2");
-  mnt("sysfs","/sys","sysfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,0);
-  mnt("devtmpfs","/dev","devtmpfs",MS_NOSUID|MS_NOEXEC,"mode=0755");
+  need(mnt("proc","/proc","proc",MS_NOSUID|MS_NODEV|MS_NOEXEC,"hidepid=2"),"/proc");
+  need(mnt("sysfs","/sys","sysfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,0),"/sys");
+  need(mnt("devtmpfs","/dev","devtmpfs",MS_NOSUID|MS_NOEXEC,"mode=0755"),"/dev");
   mnt("devpts","/dev/pts","devpts",MS_NOSUID|MS_NOEXEC,"mode=0620,ptmxmode=0666");
   mnt("tmpfs","/dev/shm","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=16m,mode=1777");
-  mnt("tmpfs","/tmp","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=64m,mode=1777");
+  need(mnt("tmpfs","/tmp","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=64m,mode=1777"),"/tmp");
   mnt("tmpfs","/run","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"size=8m,mode=0755");
-  mnt("tmpfs","/home/user","tmpfs",MS_NOSUID|MS_NODEV,"size=128m,mode=0700,uid=1000,gid=1000");
+  need(mnt("tmpfs","/home/user","tmpfs",MS_NOSUID|MS_NODEV,"size=128m,mode=0700,uid=1000,gid=1000"),"/home/user");
   int fd=open("/dev/console",O_RDWR); if(fd>=0){ dup2(fd,0); dup2(fd,1); dup2(fd,2); if(fd>2) close(fd); }
   fd=open("/proc/cmdline",O_RDONLY); if(fd>=0){ ssize_t n=read(fd,cmdline,sizeof cmdline-1); if(n>0){ cmdline[n]=0; char*nl=strchr(cmdline,'\n'); if(nl)*nl=0; } close(fd); }
   harden();
   char h[32],r[8]; if(randhex(r,3)){ say("[boot] WARNING: no randomness for a random hostname\n"); snprintf(r,sizeof r,"000000"); }
   snprintf(h,sizeof h,"wrath-%s",r); if(sethostname(h,strlen(h))){}
-  say("\n\x1b[1;36mWrathOS 1.1\x1b[0m  Linux + wrathinit  (privacy-first, RAM-only)\n");
+  say("\n\x1b[1;36mWrathOS 1.2\x1b[0m  Linux + wrathinit  (privacy-first, RAM-only)\n");
   say("[boot] hostname "); say(h); say("\n"); setup_net();
   int admin=is_admin();
   say(admin?"[user] ADMIN mode (root shell)\n":"[user] unprivileged session, no_new_privs set. Type 'privacy' for report.\n\n");

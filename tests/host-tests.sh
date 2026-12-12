@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Host-side tests: everything that can run WITHOUT QEMU. Needs only a C compiler and python3;
 # the PID-1 suite additionally needs root + `unshare` and is SKIPPED (loudly) without them.
 # Nothing here modifies the host: logic is compiled against shims, PID-1 runs in a throw-away pid namespace.
@@ -24,7 +25,7 @@ for f in run.sh tools/wrath tests/kconfig-check.sh overlay/etc/udhcpc.script ove
   step "syntax $f" "$sh_" -n "$f"; done
 for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh; do step "syntax $f" bash -n "$f"; done
 if command -v python3 >/dev/null 2>&1; then
-  for f in tools/initramfs.py tests/host/test_wrathinit.py; do
+  for f in tools/initramfs.py tools/elfcheck.py tests/host/test_wrathinit.py; do
     step "syntax $f" python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])" "$f"; done
 else skip "python3 tools" "python3 not installed"; fi
 
@@ -59,11 +60,29 @@ fi
 # 6. bare kernel cross-compile check (only when an AArch64 toolchain exists; this compiles, it does not boot)
 if command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1 && command -v llvm-objcopy >/dev/null 2>&1 \
    && clang -print-targets 2>/dev/null | grep -q aarch64; then
-  cp -R bare "$W/bare-cc" && step "bare kernel cross-builds (clang, aarch64, -Wall -Wextra -Werror)" \
-    make -C "$W/bare-cc" TOOLCHAIN=clang EXTRA=-Werror wrath-core.elf
+  mkdir "$W/cc" && cp -R bare tools "$W/cc/" && step "bare kernel cross-builds + ELF layout check (clang, aarch64, -Werror)" \
+    make -C "$W/cc/bare" TOOLCHAIN=clang EXTRA=-Werror wrath-core.elf
 elif command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-  cp -R bare "$W/bare-cc" && step "bare kernel cross-builds (gcc, aarch64)" make -C "$W/bare-cc" EXTRA="-Werror -fno-tree-loop-distribute-patterns" wrath-core.elf
+  mkdir "$W/cc" && cp -R bare tools "$W/cc/" && step "bare kernel cross-builds + ELF layout check (gcc, aarch64)" make -C "$W/cc/bare" EXTRA="-Werror -fno-tree-loop-distribute-patterns" wrath-core.elf
 else skip "bare kernel cross-build" "no aarch64 clang/lld or aarch64-linux-gnu-gcc"; fi
+
+# 6b. elfcheck must itself detect overlapping segments (regression test for the broken-link.ld incident)
+if command -v python3 >/dev/null 2>&1; then
+  python3 - "$W" <<'PYEOF' && pass "elfcheck rejects overlapping/RWX segments and accepts a sane layout" || fail "elfcheck self-test"
+import struct, subprocess, sys, os
+w = sys.argv[1]
+def mk(path, segs, entry):
+    ph = b"".join(struct.pack("<IIQQQQQQ", 1, fl, 0, va, va, fsz, msz, 0x1000) for fl, va, fsz, msz in segs)
+    hdr = b"\x7fELF" + bytes([2, 1, 1, 0]) + bytes(8) + struct.pack("<HHIQQQIHHHHHH", 2, 183, 1, entry, 64, 0, 0, 64, 56, len(segs), 0, 0, 0)
+    open(path, "wb").write(hdr + ph + bytes(0x10000))
+good = os.path.join(w, "good.elf"); bad = os.path.join(w, "bad.elf"); rwx = os.path.join(w, "rwx.elf")
+mk(good, [(5, 0x40080000, 0x100, 0x100), (6, 0x40081000, 0, 0x200)], 0x40080000)
+mk(bad,  [(5, 0x40080000, 0x100, 0x3000), (6, 0x40080000, 0x24, 0x5000)], 0x40080000)   # the 1.2 incident layout
+mk(rwx,  [(7, 0x40080000, 0x100, 0x100)], 0x40080000)
+run = lambda f: subprocess.run([sys.executable, "-B", "tools/elfcheck.py", f], capture_output=True).returncode
+assert run(good) == 0 and run(bad) == 1 and run(rwx) == 1, (run(good), run(bad), run(rwx))
+PYEOF
+fi
 
 # 7. PID-1 behaviour of the real wrathinit main loop (signals, zombies, admin parsing, ...) in a pid namespace
 if [ "$(id -u)" != 0 ]; then skip "wrathinit PID-1 suite" "not root (needs unshare --pid)"

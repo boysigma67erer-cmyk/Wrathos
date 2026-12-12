@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* wrath-core: tiny bare-metal AArch64 kernel (QEMU virt, PL011 UART, no MMU). A learning/diagnostic
  * core, NOT part of the Linux path. All hardware-free logic lives in wlib.h (unit-tested on the host). */
 #include "wlib.h"

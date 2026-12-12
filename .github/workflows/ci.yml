@@ -1,4 +1,4 @@
-# NOT YET RUN ON GITHUB (written in an environment without network/QEMU). First run = first evidence.
+# Every test step is mandatory: a failing test fails the run (no continue-on-error).
 # Useful from a phone: push the repo, open the run, download the "wrathos-build" artifact (rebuilt Image,
 # initramfs.cpio.gz, resolved kernel config, wrath-core.elf). Nothing here touches a physical device.
 name: build-and-test
@@ -15,6 +15,26 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang lld llvm python3
       - name: host tests (PID-1 suite needs root for unshare)
         run: sudo sh tests/host-tests.sh
+  source-hashes:
+    # Corroborates the checksums of the upstream release tarballs from independent hosts, so they can be
+    # pinned in the repository (sources.sha256). Fails only if the hosts disagree. Read the "PIN" lines.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: download from upstream and mirrors, compare
+        run: |
+          set -u; cd "$(mktemp -d)"; bad=0
+          h() { curl -fsSL --retry 3 --max-time 900 -o t.bin "$1" 2>/dev/null && sha256sum t.bin | cut -d' ' -f1 || echo UNAVAILABLE; }
+          check() {   # check NAME PUBLISHED_HASH_OR_EMPTY URL...
+            name=$1; pub=$2; shift 2; seen=""
+            for u in "$@"; do x=$(h "$u"); echo "  $name  $x  $u"; [ "$x" = UNAVAILABLE ] || seen="$seen $x"; done
+            [ -n "$pub" ] && { echo "  $name  $pub  (published checksum file)"; seen="$seen $pub"; }
+            n=$(printf '%s\n' $seen | sort -u | grep -c .)
+            if [ "$n" = 1 ]; then echo "PIN $name $(printf '%s\n' $seen | head -1)  (agreed by $(printf '%s\n' $seen | grep -c .) sources)"; else echo "DISAGREE or no data for $name"; bad=1; fi; }
+          pub=$(curl -fsSL --retry 3 https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc | grep -E '^[0-9a-f]{64}  linux-6\.6\.tar\.xz$' | cut -d' ' -f1)
+          check linux-6.6.tar.xz "$pub" https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz https://mirror.csclub.uwaterloo.ca/kernel.org/linux/kernel/v6.x/linux-6.6.tar.xz
+          pub=$(curl -fsSL --retry 3 https://busybox.net/downloads/busybox-1.36.1.tar.bz2.sha256 | cut -d' ' -f1 | grep -E '^[0-9a-f]{64}$')
+          check busybox-1.36.1.tar.bz2 "$pub" https://busybox.net/downloads/busybox-1.36.1.tar.bz2 https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2
+          exit $bad
   build:
     # Full rebuild from source, then the tests that boot it under QEMU.
     runs-on: ubuntu-24.04
@@ -23,6 +43,10 @@ jobs:
       - run: git config --global init.defaultBranch main
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu python3
+      - name: committed bare ELF is sane and boots (before anything is rebuilt)
+        run: |
+          python3 tools/elfcheck.py bare/wrath-core.elf
+          bash tests/bare-test.sh bare/wrath-core.elf
       - name: rebuild kernel + wrathinit + initramfs, bare kernel
         run: |
           ./build.sh
@@ -31,13 +55,11 @@ jobs:
           make -C bare clean all
       - name: static checks on the rebuilt tree
         run: sh tools/wrath test kconfig && sh tools/wrath test initramfs
-      - name: boot + selftest (the 1.1 claim, first reproduction)
+      - name: boot + in-guest selftest
         run: bash tests/boot-test.sh
-      - name: networking (UNVERIFIED test, may need fixes on first run)
-        continue-on-error: true
+      - name: networking (DHCP address, route, DNS, MAC)
         run: bash tests/net-test.sh
-      - name: bare-metal kernel (UNVERIFIED test, may need fixes on first run)
-        continue-on-error: true
+      - name: bare-metal kernel built by gcc boots and recovers from a fault
         run: bash tests/bare-test.sh
       - uses: actions/upload-artifact@v7
         if: always()

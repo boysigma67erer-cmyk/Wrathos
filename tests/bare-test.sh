@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Boots the bare-metal kernel (wrath-core) in QEMU and drives its shell. usage: bare-test.sh [ELF]
 # Build it first:  make -C bare            (or: make -C bare TOOLCHAIN=clang)
 # The ELF shipped in the repo may predate bare/kernel.c; this test says so instead of failing mysteriously.

@@ -1,7 +1,14 @@
 # Changelog
 
-## 1.2 (2026-12-12) — bug-fix and test-infrastructure release; source-level, NOT rebuilt
-Produced in an environment with no QEMU, no AArch64 toolchain and no network: **the shipped `Image`, the `init` binary in the initramfs, and `bare/wrath-core.elf` were not rebuilt.** Only `initramfs.cpio.gz` changed (one mode bit). See STATUS.md for the full matrix.
+## 1.2 (2026-12-12) — bug-fix, test-infrastructure and licensing release
+Written in a sandbox with no QEMU/AArch64 toolchain, then verified by GitHub Actions (rebuild from source, QEMU boot 22/22, networking, bare-kernel tests; run ids in STATUS.md). **The committed `Image` and the `init` inside `initramfs.cpio.gz` are still the old binaries**; CI-built ones are workflow artifacts. See STATUS.md.
+
+Added after the first CI runs:
+- Mandatory mount failures (`/proc`, `/sys`, `/dev`, `/tmp`, `/home/user`) are now fatal (power off with a message) instead of a printed line (3 regression tests).
+- DHCP: udhcpc no longer runs with `-q`, so the lease is renewed; the hook script is idempotent (no flush on renew) and logs events to `/run/udhcpc.events`; net-test covers daemon persistence and a forced renewal.
+- `bare/`: fixed a broken `link.ld` change (orphan build-id note overlapped `.text`; QEMU refused to load it); `tools/elfcheck.py` now checks program headers in the Makefile, host tests and CI. Committed ELF replaced. Separate R-X / R-- / RW- segments kept (no RWX).
+- CI: every test step is mandatory (a failing bare-kernel test had been hidden behind a green run by `continue-on-error`); committed bare ELF is booted before rebuild; `source-hashes` job corroborates upstream tarball checksums.
+- License: GPL-2.0-or-later, `LICENSE`, `NOTICE.md`, SPDX headers, CONTRIBUTING, security policy, issue/PR templates.
 
 Fixed (details in STATUS.md):
 - wrathinit: `admin=0` gave root (now fail-closed); Ctrl-C ignored; lost shutdown signal and zombies at the power menu (signal-safe wait via `sigsuspend`/`ppoll`); empty `dns=`; predictable MAC/hostname without entropy (now stays offline); redirect/source-route hardening applied per interface; `core_pattern` piped to `/bin/false`; "[net] ON" printed after a DHCP failure; leaked console fd; compiler warnings.

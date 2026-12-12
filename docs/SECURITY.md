@@ -8,7 +8,7 @@ Data in guest RAM; network identity (MAC/hostname/DNS); integrity of the boot ch
 A: malicious process inside the guest. B: network attacker when `--net`. C: someone controlling boot parameters. D: the host (Android/Termux/PC) running QEMU.
 
 ## Implemented
-Verification level: **S** = in-guest selftest result from 1.1 (not reproduced in 1.2), **H** = host-tested in 1.2 against the real source, **C** = config checked statically only, **U** = source change not yet built into the shipped binaries.
+Verification level: **S** = in-guest selftest (reproduced in CI, 22/22), **H** = host-tested against the real source, **C** = config checked statically, **U** = in the source and in CI-built binaries, but NOT in the old binaries committed to the repository.
 - Unprivileged session (uid 1000) with no_new_privs; fail-closed privilege drop (S, H). `admin` parsing is now fail-closed: only bare `admin` or `admin=1|on|yes|true` give root; `admin=0|off|no|false|<junk>` stay unprivileged (H, U).
 - Session processes get default signal dispositions and an unblocked mask (SIGINT no longer inherited as ignored) (H, U).
 - Network hardening applied to every interface and `all`/`default`: no ICMP/IPv6 redirects, no source routing, rp_filter, no RA (H, U). `core_pattern` → `|/bin/false` (H, U). Networking refuses to start without entropy for the MAC (H, U).

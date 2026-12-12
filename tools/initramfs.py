@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """initramfs.py - inspect, lint and repack a gzip'd "newc" cpio initramfs. Standard library only.
 
 Why this exists: the project is developed from an Android phone. There is no cpio, no cross

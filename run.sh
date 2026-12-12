@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # WrathOS launcher. Works on Linux/macOS/WSL and Android Termux (no root). Start with: sh run.sh [options]
 #   sh run.sh            Linux, fully offline (default, most private)
 #   sh run.sh --net      Linux with NAT'd network (random MAC, DNS 9.9.9.9)

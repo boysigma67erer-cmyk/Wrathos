@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Host unit tests for bare/wlib.h (the pure logic of the bare-metal kernel).
  * Output: "UT <name> PASS|FAIL" and a final "UNIT DONE pass=N fail=M". */
 #include <stdio.h>

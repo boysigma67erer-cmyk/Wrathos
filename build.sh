@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Rebuild everything from source on a Debian/Ubuntu machine or CI runner (needs internet; ~15-30 min).
 #   ./build.sh                 full rebuild: BusyBox, kernel, wrathinit, initramfs
 #   SKIP_APT=1 ./build.sh      do not run apt-get (toolchain already installed)
