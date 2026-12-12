@@ -45,10 +45,23 @@ test)
     boot) t_boot;;
     net) t_net;;
     bare) t_bare;;
-    all) rc=0; t_kconfig || rc=1; t_initramfs || rc=1; t_host || rc=1; t_boot || rc=1; exit $rc;;
-    *) echo "usage: wrath test [kconfig|initramfs|host|boot|net|bare|all]   (all = kconfig+initramfs+host+boot)"; exit 2;; esac;;
+    all) # Every test, with an honest tally. A test that cannot run here is SKIPPED (never reported as passed);
+         # "wrath test all --strict" turns a skip into a failure (what CI should use).
+      strict=""; [ "${3:-}" = "--strict" ] && strict=1
+      p=""; f=""; k=""
+      run_t(){ # run_t NAME FUNCTION [NEEDS-QEMU]
+        if [ "${3:-}" = qemu ] && ! command -v qemu-system-aarch64 >/dev/null 2>&1; then
+          echo "== $1: SKIPPED (qemu-system-aarch64 not installed) =="; k="$k $1"; return; fi
+        echo "== $1 =="; if "$2"; then p="$p $1"; else f="$f $1"; fi; }
+      run_t kconfig t_kconfig; run_t initramfs t_initramfs; run_t host t_host
+      run_t boot t_boot qemu; run_t net t_net qemu; run_t bare t_bare qemu
+      echo; echo "PASSED : ${p:- none}"; echo "FAILED : ${f:- none}"; echo "SKIPPED: ${k:- none}"
+      [ -z "$f" ] || exit 1
+      if [ -n "$strict" ] && [ -n "$k" ]; then echo "strict mode: skipped tests count as failures"; exit 1; fi
+      exit 0;;
+    *) echo "usage: wrath test [kconfig|initramfs|host|boot|net|bare|all [--strict]]"; exit 2;; esac;;
 run) shift; exec sh ./run.sh "$@";;
 build) exec bash ./build.sh;;
 version) echo "WrathOS 1.2 (Linux 6.6 + wrathinit)";;
-*) echo "usage: wrath <doctor|device-check|audit|test [kconfig|initramfs|host|boot|net|bare|all]|run [--net|--admin|--bare]|build|version>"; exit 2;;
+*) echo "usage: wrath <doctor|device-check|audit|test [kconfig|initramfs|host|boot|net|bare|all [--strict]]|run [--net|--admin|--bare]|build|version>"; exit 2;;
 esac

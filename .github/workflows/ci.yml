@@ -35,6 +35,27 @@ jobs:
           pub=$(curl -fsSL --retry 3 https://busybox.net/downloads/busybox-1.36.1.tar.bz2.sha256 | cut -d' ' -f1 | grep -E '^[0-9a-f]{64}$')
           check busybox-1.36.1.tar.bz2 "$pub" https://busybox.net/downloads/busybox-1.36.1.tar.bz2 https://sources.buildroot.net/busybox/busybox-1.36.1.tar.bz2
           exit $bad
+  reproducible:
+    # Two clean builds from the pinned tarballs (same path, same SOURCE_DATE_EPOCH) must give bit-identical
+    # Image and initramfs.cpio.gz. A difference fails the run and prints the first differing bytes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - run: git config --global init.defaultBranch main
+      - uses: actions/checkout@v7
+      - name: build twice from scratch and compare
+        run: |
+          set -eu
+          ./build.sh | tail -n 3
+          cp Image /tmp/Image.1; cp initramfs.cpio.gz /tmp/initramfs.1; cp work/OUTPUTS.sha256 /tmp/outputs.1
+          CLEAN=1 SKIP_APT=1 ./build.sh | tail -n 3
+          if diff -u /tmp/outputs.1 work/OUTPUTS.sha256; then
+            echo "REPRODUCIBLE: Image and initramfs.cpio.gz are bit-identical across two clean builds"
+          else
+            cmp -l /tmp/Image.1 Image | head -n 20 || true
+            cmp -l /tmp/initramfs.1 initramfs.cpio.gz | head -n 20 || true
+            echo "NOT REPRODUCIBLE: see the differing bytes above"; exit 1
+          fi
   build:
     # Full rebuild from source, then the tests that boot it under QEMU.
     runs-on: ubuntu-24.04
@@ -72,4 +93,6 @@ jobs:
             bare/wrath-core.elf
             work/kernel.resolved.config
             work/SOURCES.sha256
+            work/TOOLCHAIN.txt
+            work/OUTPUTS.sha256
           if-no-files-found: warn

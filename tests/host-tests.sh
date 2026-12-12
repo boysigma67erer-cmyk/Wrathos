@@ -23,7 +23,7 @@ for f in run.sh tools/wrath tests/kconfig-check.sh overlay/etc/udhcpc.script ove
   head -1 "$f" | grep -q 'bash' && sh_=bash || sh_=sh
   case "$(head -1 "$f")" in "#!"*) ;; *) continue;; esac
   step "syntax $f" "$sh_" -n "$f"; done
-for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh; do step "syntax $f" bash -n "$f"; done
+for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh tests/build-fetch-test.sh; do step "syntax $f" bash -n "$f"; done
 if command -v python3 >/dev/null 2>&1; then
   for f in tools/initramfs.py tools/elfcheck.py tests/host/test_wrathinit.py; do
     step "syntax $f" python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])" "$f"; done
@@ -37,6 +37,7 @@ else skip "initramfs lint" "python3 not installed"; fi
 
 # 3. kernel config checks (static: reads kernel.config, never builds)
 step "kernel.config checks" sh tests/kconfig-check.sh
+step "build.sh source pinning (hash mismatch, mirrors, cache, stale tree)" bash tests/build-fetch-test.sh
 
 # 4. wrathinit: -Werror build, then unit tests against the REAL src/wrathinit.c
 if [ -z "$CC" ]; then skip "wrathinit tests" "no C compiler"; skip "bare unit tests" "no C compiler"
