@@ -18,9 +18,10 @@ Model: Qwen3-1.7B Q4_K_M (1,282,439,264 bytes). Greedy decoding, 96-token limit,
 | Temperature, battery | not available on the runner |
 
 ## Variance warning
-The earlier run `48963269338` (commit `793e255`) measured decode at 18.4-20.1 tokens/s (median 18.9) on what should be the same
-runner type, versus 28.8 above: **about 50% difference between runs.** Shared cloud runners are noisy; treat any single figure
-as indicative only. That earlier run also reused the prompt cache in its third benchmark pass (time to first token 0.06 s),
+Three CI runs on what should be the same runner type gave median decode speeds of **18.9** (`48963269338`, commit `793e255`),
+**28.8** (above) and **36.4** tokens/s (`49035900441`, commit `951e47c`; first token 0.278 s median, peak RAM 2408.3 MB):
+roughly a factor of two between runs. Shared cloud runners are noisy; treat any single figure as indicative only,
+and do not read the upward trend as an improvement of the code (the runtime and model were identical). That earlier run also reused the prompt cache in its third benchmark pass (time to first token 0.06 s),
 a flaw in the benchmark that was fixed (`cache_prompt=false`); its prompt-speed and first-token medians are not valid.
 
 ## Not measured
