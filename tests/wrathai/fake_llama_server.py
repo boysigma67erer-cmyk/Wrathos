@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -42,6 +43,8 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}")
+        if self.server.api_key and self.headers.get("Authorization") != "Bearer " + self.server.api_key:
+            return self._send(401, {"error": {"message": "Invalid API Key", "type": "authentication_error"}})
         if self.path == "/tokenize":
             return self._send(200, {"tokens": list(range(len(body.get("content", "").split())))})
         if self.path == "/v1/chat/completions":
@@ -81,6 +84,7 @@ def main():
     ap.add_argument("-c", type=int)
     ap.add_argument("-t", type=int)
     ap.add_argument("--jinja", action="store_true")
+    ap.add_argument("--api-key-file")
     if os.environ.get("FAKE_REJECT_JINJA") and "--jinja" in sys.argv:
         print("error: invalid argument: --jinja", file=sys.stderr)
         sys.exit(1)
@@ -89,6 +93,7 @@ def main():
         sys.exit(3)
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), H)
+    srv.api_key = Path(a.api_key_file).read_text().strip() if a.api_key_file else None
     srv.ready_at = time.monotonic() + float(os.environ.get("FAKE_SLOW", "0"))
     print(f"fake llama-server listening on {a.host}:{a.port} argv={sys.argv[1:]}", flush=True)
     srv.serve_forever()

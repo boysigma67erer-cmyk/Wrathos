@@ -8,7 +8,9 @@ overlay scripts, config files) from Termux, and lets CI lint the result, without
 BusyBox or the kernel. It never touches the kernel Image and never invents binaries: `init` and
 `bin/busybox` can only be replaced by files you provide.
 
-  initramfs.py list   FILE [-l]
+  initramfs.py list   FILE [-l | --headers]
+  initramfs.py normalize                        raw newc on stdin -> raw newc on stdout, with the packing
+                                                machine's inode/device numbers removed (reproducible builds)
   initramfs.py check  FILE                      lint: ownership, setuid, exec bits, symlinks
   initramfs.py roundtrip FILE                   prove parse -> rebuild reproduces the archive byte-for-byte
   initramfs.py repack FILE -o OUT [--chmod PATH=OCTAL]... [--replace PATH=LOCALFILE]...
@@ -137,10 +139,40 @@ def lint(entries):
     return res
 
 
+def normalize(entries):
+    """Make the archive independent of the filesystem it was packed on.
+
+    GNU cpio copies st_dev/st_ino into every newc header, so two builds of the identical tree on
+    different machines (or in different directories) give different bytes. The kernel only uses
+    (devmajor, devminor, ino) to recognise hard links, so renumber: one new inode number per distinct
+    original (dev, ino) pair, in order of first appearance, and zero the device. Hard-link groups stay
+    grouped; every other field, the names and the order are untouched."""
+    seen = {}
+    for e in entries:
+        key = (e.devmajor, e.devminor, e.ino)
+        if key not in seen:
+            seen[key] = len(seen) + 1
+        e.ino = seen[key]
+        e.devmajor = e.devminor = 0
+    return entries
+
+
+def cmd_normalize(a):
+    """normalize: raw (uncompressed) newc archive on stdin -> normalized raw archive on stdout."""
+    raw = sys.stdin.buffer.read()
+    entries, tail = parse(raw)
+    sys.stdout.buffer.write(build(normalize(entries), tail))
+    return 0
+
+
 def cmd_list(a):
     _, entries, _ = load(a.file)
     for e in entries:
-        if a.long:
+        if a.headers:
+            print("%s ino=%d dev=%d:%d nlink=%d mode=%o uid=%d gid=%d mtime=%d size=%d %s" % (
+                kind(e)[0], e.ino, e.devmajor, e.devminor, e.nlink, e.mode, e.uid, e.gid, e.mtime,
+                e.filesize, e.name))
+        elif a.long:
             print("%s %o %d:%d %8d %s%s" % (kind(e)[0], e.mode & 0o7777, e.uid, e.gid, e.filesize, e.name,
                                            " -> " + e.body.decode() if kind(e) == "symlink" else ""))
         else:
@@ -206,7 +238,9 @@ def cmd_repack(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("list"); s.add_argument("file"); s.add_argument("-l", "--long", action="store_true"); s.set_defaults(fn=cmd_list)
+    s = sp.add_parser("list"); s.add_argument("file"); s.add_argument("-l", "--long", action="store_true")
+    s.add_argument("--headers", action="store_true", help="every header field (for diffing two builds)"); s.set_defaults(fn=cmd_list)
+    s = sp.add_parser("normalize", help="raw newc on stdin -> raw newc with filesystem inode/device numbers removed"); s.set_defaults(fn=cmd_normalize)
     s = sp.add_parser("check"); s.add_argument("file"); s.set_defaults(fn=cmd_check)
     s = sp.add_parser("roundtrip"); s.add_argument("file"); s.set_defaults(fn=cmd_roundtrip)
     s = sp.add_parser("repack"); s.add_argument("file"); s.add_argument("-o", "--out", required=True)

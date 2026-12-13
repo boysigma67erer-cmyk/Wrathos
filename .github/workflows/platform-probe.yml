@@ -1,0 +1,40 @@
+# Feasibility probe for the Android (AOSP) platform work. It builds NOTHING and flashes nothing: it records facts
+# about the free GitHub runners and about reaching AOSP, so the architecture decisions in docs/platform/ rest on
+# measurements. Runs when this file changes or manually.
+name: platform-probe
+on:
+  push:
+    paths: ['.github/workflows/platform-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: machine resources versus the AOSP build requirement (400 GB disk, 64 GB RAM, x86-64 host per source.android.com)
+        run: |
+          echo "arch: $(uname -m)  cpus: $(nproc)"; free -m | head -n 2; df -h / /mnt 2>/dev/null
+          if [ -e /dev/kvm ]; then echo "/dev/kvm: PRESENT"; ls -l /dev/kvm; else echo "/dev/kvm: ABSENT"; fi
+          grep -m1 -E "model name|Model" /proc/cpuinfo || true
+      - name: AOSP manifest reachable? (branches and tags only, no source download)
+        run: |
+          set -eu
+          git ls-remote --heads https://android.googlesource.com/platform/manifest | sed 's#.*refs/heads/##' | grep -E '^android-1[5-9]|^main$|^android-latest-release$' | head -n 20
+          echo "--- Android 16 release tags:"
+          git ls-remote --tags https://android.googlesource.com/platform/manifest | sed 's#.*refs/tags/##' | grep -E '^android-16\.0\.0_r[0-9]+$' | sort -V | tail -n 5
+      - name: repo tool + project count of the Android 16 manifest (init only; no repo sync)
+        run: |
+          set -eu
+          mkdir aosp && cd aosp
+          curl -fsSL --connect-timeout 20 -o /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo 2>/dev/null || { sudo curl -fsSL --connect-timeout 20 -o /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo; }
+          sudo chmod +x /usr/local/bin/repo || true
+          git config --global user.name probe; git config --global user.email probe@example.invalid; git config --global color.ui false
+          repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r1 --depth=1 --partial-clone --no-tags -q </dev/null
+          echo "git projects in the manifest: $(repo list 2>/dev/null | wc -l)"
+          du -sh .repo 2>/dev/null | cut -f1 | sed 's/^/manifest metadata size: /'

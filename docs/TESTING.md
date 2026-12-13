@@ -7,7 +7,7 @@ Rule: "tested" means a test was executed and its result observed. Written-but-un
 |---|---|---|
 | Host suite | `sh tests/host-tests.sh` (CI job `host`, via sudo) | 25 passed, 0 failed, **0 skipped** (run `48962975203`; 21 steps in runs 1-2). Includes `tests/build-fetch-test.sh` (hash pinning logic against local mirrors) |
 | Full rebuild from source | `./build.sh` (CI job `build`) | OK from the pinned official tarballs. Resolved kernel config passes all REQUIRE checks |
-| Reproducible build | CI job `reproducible` | `Image` and `initramfs.cpio.gz` **bit-identical** across two clean builds (same runner image, same path, `SOURCE_DATE_EPOCH=0`), run `48962975203` |
+| Reproducible build | CI job `reproducible` | Two clean builds on one runner (same path, `SOURCE_DATE_EPOCH=0`) give identical `Image` and `initramfs.cpio.gz`: run `49042664719`. That check cannot see inode/device numbers, and the `initramfs.cpio.gz` of the `build` job (`4f824c5f…`) differed from the one in the `reproducible` job (`42731780…`) for the same commit. Fix: `tools/initramfs.py normalize` in `build.sh`. Cross-runner agreement is checked by CI job `cross-job-reproducibility` (**pending its first run**). `Image` was identical across all three builds. |
 | Upstream source hashes | CI job `source-hashes` | linux-6.6.tar.xz and busybox-1.36.1.tar.bz2: each hash agreed by 3 sources |
 | Boot + in-guest selftest | `bash tests/boot-test.sh` | **22/22**, clean power-off (run 2; also run 1) |
 | Networking over QEMU user-net | `bash tests/net-test.sh` | **8/8** (run `48962975203`): `10.0.2.15/24`, default route `10.0.2.2`, DNS `9.9.9.9`, locally-administered MAC, init reports "ON", udhcpc stays running, `bound` event logged, forced renewal (`SIGUSR1`) logs `renew` (5/5 in runs 1-2) |

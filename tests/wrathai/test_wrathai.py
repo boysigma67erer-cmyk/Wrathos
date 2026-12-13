@@ -287,7 +287,7 @@ class ClientTests(unittest.TestCase):
 
     def test_streaming_yields_incremental_chunks_and_fills_stats(self):
         stats = {}
-        chunks = list(client.stream_chat(self.srv.port, [{"role": "user", "content": "one two three four"}], stats))
+        chunks = list(client.stream_chat(self.srv, [{"role": "user", "content": "one two three four"}], stats))
         text = "".join(t for k, t in chunks if k == "content")
         self.assertEqual(text, "echo: one two three four")
         self.assertGreater(stats["content_chunks"], 3)
@@ -306,8 +306,8 @@ class ClientTests(unittest.TestCase):
             try:
                 m = Path(d) / "m.gguf"; m.write_bytes(b"x")
                 with runtime.Server(FAKE, m, ctx=1024, threads=1) as s:
-                    list(client.stream_chat(s.port, [{"role": "user", "content": "x"}], {}))
-                    list(client.stream_chat(s.port, [{"role": "user", "content": "x"}], {}, cache_prompt=False, thinking=True, seed=7))
+                    list(client.stream_chat(s, [{"role": "user", "content": "x"}], {}))
+                    list(client.stream_chat(s, [{"role": "user", "content": "x"}], {}, cache_prompt=False, thinking=True, seed=7))
             finally:
                 os.environ.pop("FAKE_CAPTURE")
             a, b = [json.loads(l) for l in cap.read_text().splitlines()]
@@ -319,8 +319,36 @@ class ClientTests(unittest.TestCase):
         from wrathai import bench
         self.assertIn("cache_prompt=False", inspect.getsource(bench.run))
 
+    def test_requests_without_the_session_key_are_rejected(self):
+        import http.client
+        for hdr in ({}, {"Authorization": "Bearer wrong"}):
+            c = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5)
+            c.request("POST", "/tokenize", json.dumps({"content": "a"}), {"Content-Type": "application/json", **hdr})
+            self.assertEqual(c.getresponse().status, 401, hdr); c.close()
+        with self.assertRaisesRegex(client.ServerError, "HTTP 401"):
+            client.count_tokens(self.srv.port, "a b c")                    # bare port = no key
+        with self.assertRaisesRegex(client.ServerError, "HTTP 401"):
+            list(client.stream_chat(self.srv.port, [{"role": "user", "content": "x"}], {}))
+        self.assertEqual(client.count_tokens(self.srv, "a b c"), 3)        # the Server object carries the key
+
+    def test_key_lives_in_a_private_file_never_on_the_command_line(self):
+        self.assertNotIn(self.srv.api_key, " ".join(self.srv.proc.args))
+        self.assertIn("--api-key-file", self.srv.proc.args)
+        self.assertEqual(oct(os.stat(self.srv.key_file).st_mode & 0o777), "0o600")
+        self.assertEqual(oct(os.stat(os.path.dirname(self.srv.key_file)).st_mode & 0o777), "0o700")
+        self.assertEqual(Path(self.srv.key_file).read_text().strip(), self.srv.api_key)
+        self.assertGreaterEqual(len(self.srv.api_key), 32)
+
+    def test_key_file_is_removed_and_keys_differ_per_session(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = Path(d) / "m.gguf"; m.write_bytes(b"x")
+            with runtime.Server(FAKE, m, ctx=1024, threads=1) as a, runtime.Server(FAKE, m, ctx=1024, threads=1) as b:
+                self.assertNotEqual(a.api_key, b.api_key)
+                kf = a.key_file; self.assertTrue(os.path.exists(kf))
+            self.assertFalse(os.path.exists(kf))
+
     def test_count_tokens_uses_the_server_tokenizer(self):
-        self.assertEqual(client.count_tokens(self.srv.port, "a b c"), 3)
+        self.assertEqual(client.count_tokens(self.srv, "a b c"), 3)
 
     def test_http_error_becomes_server_error(self):
         os.environ["FAKE_HTTP500"] = "1"
@@ -329,7 +357,7 @@ class ClientTests(unittest.TestCase):
                 m = Path(d) / "m.gguf"; m.write_bytes(b"x")
                 with runtime.Server(FAKE, m, ctx=1024, threads=1) as s:
                     with self.assertRaisesRegex(client.ServerError, "HTTP 500"):
-                        list(client.stream_chat(s.port, [{"role": "user", "content": "x"}], {}))
+                        list(client.stream_chat(s, [{"role": "user", "content": "x"}], {}))
         finally:
             os.environ.pop("FAKE_HTTP500")
 
@@ -338,12 +366,12 @@ class ClientTests(unittest.TestCase):
             list(client.stream_chat(runtime.free_port(), [{"role": "user", "content": "x"}], {}, timeout=2))
 
     def test_conversation_over_the_wire(self):
-        conv = context.Conversation("sys", 1024, lambda t: client.count_tokens(self.srv.port, t))
+        conv = context.Conversation("sys", 1024, lambda t: client.count_tokens(self.srv, t))
         conv.add_user("hello world")
-        reply = "".join(t for k, t in client.stream_chat(self.srv.port, conv.messages(), {}) if k == "content")
+        reply = "".join(t for k, t in client.stream_chat(self.srv, conv.messages(), {}) if k == "content")
         conv.add_assistant(reply)
         conv.add_user("second turn")
-        reply2 = "".join(t for k, t in client.stream_chat(self.srv.port, conv.messages(), {}) if k == "content")
+        reply2 = "".join(t for k, t in client.stream_chat(self.srv, conv.messages(), {}) if k == "content")
         self.assertEqual(reply2, "echo: second turn")
         self.assertEqual([m["role"] for m in conv.messages()], ["system", "user", "assistant", "user"])
 
@@ -388,9 +416,12 @@ class CliTests(unittest.TestCase):
     def test_no_cloud_or_telemetry_code_paths(self):
         """Static guard for the privacy promise: the package may only open sockets to 127.0.0.1, plus the one
         explicit, hash-verified download in models.install."""
-        bad = ("requests", "urllib3", "aiohttp", "socket.create_connection", "openai.com", "anthropic.com", "analytics", "telemetry", "sentry")
+        import re
+        bad = ("socket.create_connection", "openai.com", "anthropic.com", "analytics", "telemetry", "sentry")
+        libs = re.compile(r"^\s*(import|from)\s+(requests|urllib3|aiohttp|httpx|websockets)\b", re.M)
         for f in (HERE.parents[1] / "wrathai").glob("*.py"):
             src = f.read_text()
+            self.assertIsNone(libs.search(src), f"{f.name} imports a third-party HTTP library")
             for w in bad:
                 self.assertNotIn(w, src, f"{f.name} mentions {w}")
         for f in (HERE.parents[1] / "wrathai").glob("*.py"):

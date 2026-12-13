@@ -111,7 +111,11 @@ chmod 0644 rootfs/etc/passwd rootfs/etc/group rootfs/etc/profile rootfs/etc/motd
 find rootfs -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 # -R 0:0: without it cpio records the BUILDER's uid, and uid 1000 (a typical desktop user) is the
 # unprivileged WrathOS user, who would then own /init, /bin/busybox and /etc/passwd.
-( cd rootfs; find . -print0 | LC_ALL=C sort -z | cpio -o -H newc -0 -R 0:0 --quiet | gzip -9n > "$ROOT/initramfs.cpio.gz" )
+# cpio also copies the packing machine's st_dev/st_ino into every header, which made the same tree pack
+# to different bytes on different CI runners; tools/initramfs.py normalize renumbers them. pipefail is
+# on, so a failure of any stage fails the build.
+( cd rootfs; find . -print0 | LC_ALL=C sort -z | cpio -o -H newc -0 -R 0:0 --quiet \
+    | python3 "$ROOT/tools/initramfs.py" normalize | gzip -9n > "$ROOT/initramfs.cpio.gz" )
 python3 "$ROOT/tools/initramfs.py" check "$ROOT/initramfs.cpio.gz"
 cp linux-6.6/arch/arm64/boot/Image "$ROOT/Image"
 # Record which kernel.config this Image was built from; tests/kconfig-check.sh warns when they differ.

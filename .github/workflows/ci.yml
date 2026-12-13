@@ -63,6 +63,42 @@ jobs:
             cmp -l /tmp/initramfs.1 initramfs.cpio.gz | head -n 20 || true
             echo "NOT REPRODUCIBLE: see the differing bytes above"; exit 1
           fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wrathos-reproducible-check
+          path: |
+            initramfs.cpio.gz
+            work/OUTPUTS.sha256
+          if-no-files-found: warn
+  cross-job-reproducibility:
+    # The `reproducible` job compares two builds on ONE runner, where the filesystem hands out the same inode
+    # numbers both times. That is how an initramfs that embedded inode/device numbers passed there but differed
+    # from the `build` job's initramfs for the same commit (run 49042664719). This job compares across runners.
+    needs: [build, reproducible]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: wrathos-build
+          path: from-build
+      - uses: actions/download-artifact@v8
+        with:
+          name: wrathos-reproducible-check
+          path: from-reproducible
+      - name: Image and initramfs.cpio.gz must be identical across the two runners
+        run: |
+          set -eu
+          cat from-build/work/OUTPUTS.sha256; echo ---; cat from-reproducible/work/OUTPUTS.sha256
+          if diff -u from-build/work/OUTPUTS.sha256 from-reproducible/work/OUTPUTS.sha256; then
+            echo "CROSS-RUNNER REPRODUCIBLE: Image and initramfs.cpio.gz match between the build and reproducible jobs"
+          else
+            python3 -B tools/initramfs.py list --headers from-build/initramfs.cpio.gz > /tmp/a.txt
+            python3 -B tools/initramfs.py list --headers from-reproducible/initramfs.cpio.gz > /tmp/b.txt
+            diff -u /tmp/a.txt /tmp/b.txt | head -n 40 || true
+            echo "NOT REPRODUCIBLE ACROSS RUNNERS: see the header differences above"; exit 1
+          fi
   build:
     # Full rebuild from source, then the tests that boot it under QEMU.
     runs-on: ubuntu-24.04

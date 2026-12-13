@@ -25,7 +25,7 @@ for f in run.sh tools/wrath tests/kconfig-check.sh overlay/etc/udhcpc.script ove
   step "syntax $f" "$sh_" -n "$f"; done
 for f in build.sh tests/boot-test.sh tests/net-test.sh tests/bare-test.sh tests/build-fetch-test.sh tests/admin-test.sh; do step "syntax $f" bash -n "$f"; done
 if command -v python3 >/dev/null 2>&1; then
-  for f in tools/initramfs.py tools/elfcheck.py tests/host/test_wrathinit.py; do
+  for f in tools/initramfs.py tools/elfcheck.py tests/host/test_wrathinit.py tests/host/test_initramfs.py; do
     step "syntax $f" python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])" "$f"; done
 else skip "python3 tools" "python3 not installed"; fi
 
@@ -33,10 +33,12 @@ else skip "python3 tools" "python3 not installed"; fi
 if command -v python3 >/dev/null 2>&1; then
   step "initramfs lint"       python3 -B tools/initramfs.py check initramfs.cpio.gz
   step "initramfs round-trip" python3 -B tools/initramfs.py roundtrip initramfs.cpio.gz
+  step "initramfs normalizer (8 tests)" python3 -B tests/host/test_initramfs.py
 else skip "initramfs lint" "python3 not installed"; fi
 
 # 3. kernel config checks (static: reads kernel.config, never builds)
 step "kernel.config checks" sh tests/kconfig-check.sh
+step "device registry: evidence gate (19 tests) and matrix in sync" sh -c 'python3 -B tests/host/test_devices.py && python3 -B tools/devices.py check'
 step "build.sh source pinning (hash mismatch, mirrors, cache, stale tree)" bash tests/build-fetch-test.sh
 step "run.sh options against a stub qemu (typos refused, WRATH_APPEND validated)" sh tests/run-sh-test.sh
 

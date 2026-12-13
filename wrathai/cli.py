@@ -112,7 +112,7 @@ def _generate(srv, m, conv, a):
     stats = {}
     out = []
     think = bool(getattr(a, "think", False)) and m.thinking
-    for kind, text in client.stream_chat(srv.port, conv.messages(), stats, max_tokens=a.max_tokens, temperature=a.temperature, thinking=think):
+    for kind, text in client.stream_chat(srv, conv.messages(), stats, max_tokens=a.max_tokens, temperature=a.temperature, thinking=think):
         if kind == "content":
             out.append(text)
             sys.stdout.write(text)
@@ -132,7 +132,7 @@ def _stat_line(s):
 def cmd_ask(a):
     m, srv = _start(a)
     with srv:
-        conv = context.Conversation(SYSTEM, srv.ctx, lambda t: client.count_tokens(srv.port, t))
+        conv = context.Conversation(SYSTEM, srv.ctx, lambda t: client.count_tokens(srv, t))
         conv.add_user(a.prompt)
         _, s = _generate(srv, m, conv, a)
         print(_stat_line(s), file=sys.stderr)
@@ -142,7 +142,7 @@ def cmd_ask(a):
 def cmd_chat(a):
     m, srv = _start(a)
     with srv:
-        conv = context.Conversation(SYSTEM, srv.ctx, lambda t: client.count_tokens(srv.port, t))
+        conv = context.Conversation(SYSTEM, srv.ctx, lambda t: client.count_tokens(srv, t))
         print("WrathAI chat (local model, nothing leaves this device). /reset  /think on|off  /stats  /quit")
         last = None
         while True:

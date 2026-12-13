@@ -1,0 +1,14 @@
+{
+  "id": "realme-note-60x",
+  "vendor": "realme",
+  "model": "Note 60x",
+  "codename": null,
+  "soc": "Unisoc T612 (from published spec sheets; not verified on the device)",
+  "launched_android": null,
+  "status": "candidate",
+  "facts": {"treble": null, "gki": null, "ab_slots": null, "dynamic_partitions": null, "bootloader_unlockable": null, "avb_custom_key": null, "kernel_source_published": null},
+  "sources": [],
+  "tests": [],
+  "maintainer": null,
+  "notes": "The project owner's phone. Nominated only: nothing about its bootloader policy, Treble/GSI compatibility or kernel sources has been verified. NOT SUPPORTED. Do not modify the device until the evidence for each fact above exists and a tested recovery path is written down."
+}

@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Starts and stops a local `llama-server` (llama.cpp). It always binds 127.0.0.1: WrathAI never listens on the network."""
+"""Starts and stops a local `llama-server` (llama.cpp). It always binds 127.0.0.1 (WrathAI never listens on the network)
+and requires a random per-session API key, so other local processes cannot simply use the model."""
 import http.client
 import os
+import secrets
 import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -47,13 +50,27 @@ class Server:
         self.port = None
         self.load_seconds = None
         self._log = None
+        self.api_key = secrets.token_urlsafe(32)     # per session; the server rejects requests without it
+        self._keydir = None
+        self.key_file = None
+
+    def _make_key_file(self):
+        """The key goes in a file (mode 0600, in a mode-0700 directory), never on the command line, where `ps` shows it."""
+        if self.key_file:
+            return
+        self._keydir = tempfile.mkdtemp(prefix="wrathai-")
+        self.key_file = os.path.join(self._keydir, "api-key")
+        fd = os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(self.api_key + "\n")
 
     def _argv(self, optional):
         return [self.binary, "-m", self.model_path, "--host", HOST, "--port", str(self.port), "-c", str(self.ctx),
-                "-t", str(self.threads)] + (self.OPTIONAL_FLAGS if optional else []) + self.extra
+                "-t", str(self.threads), "--api-key-file", self.key_file or "<key file>"] + (self.OPTIONAL_FLAGS if optional else []) + self.extra
 
     def _spawn(self, optional):
         self.used_optional = optional
+        self._make_key_file()
         self.port = free_port()
         if self._log:
             self._log.close()
@@ -87,7 +104,7 @@ class Server:
     def health(self):
         try:
             c = http.client.HTTPConnection(HOST, self.port, timeout=2)
-            c.request("GET", "/health")
+            c.request("GET", "/health", headers={"Authorization": "Bearer " + self.api_key})
             code = c.getresponse().status
             c.close()
             return code
@@ -114,6 +131,9 @@ class Server:
         if self._log not in (None, subprocess.DEVNULL):
             self._log.close()
             self._log = None
+        if self._keydir:
+            shutil.rmtree(self._keydir, ignore_errors=True)
+            self._keydir, self.key_file = None, None
 
     def __enter__(self):
         return self.start()

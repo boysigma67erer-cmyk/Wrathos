@@ -1,0 +1,16 @@
+{
+  "id": "google-pixel-8a",
+  "vendor": "Google",
+  "model": "Pixel 8a",
+  "codename": null,
+  "soc": null,
+  "launched_android": null,
+  "status": "researched",
+  "facts": {"treble": true, "gki": null, "ab_slots": null, "dynamic_partitions": null, "bootloader_unlockable": null, "avb_custom_key": null, "kernel_source_published": null},
+  "sources": [
+    {"title": "Android 16 GSI binaries and release notes (lists the Pixel 8a among the devices Google validated the GSI on; requires a bootloader-unlocked Treble device launched with Android 9+)", "url": "https://developer.android.com/about/versions/16/gsi-release-notes"}
+  ],
+  "tests": [],
+  "maintainer": null,
+  "notes": "Candidate reference device. Treble is true because the cited page says Google validated the GSI on it and requires Treble. Every other fact is unverified by this project (null). No WrathOS build has been booted on it. NOT SUPPORTED."
+}

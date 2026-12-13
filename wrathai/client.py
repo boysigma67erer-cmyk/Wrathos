@@ -11,14 +11,30 @@ class ServerError(Exception):
     pass
 
 
+def _target(x):
+    """`x` is a bare port number (no authentication) or an object with .port and .api_key (a runtime.Server)."""
+    if isinstance(x, int):
+        return x, None
+    return x.port, getattr(x, "api_key", None)
+
+
 def _conn(port, timeout):
     return http.client.HTTPConnection(HOST, port, timeout=timeout)
 
 
+def _headers(key, **extra):
+    h = {"Content-Type": "application/json"}
+    h.update(extra)
+    if key:
+        h["Authorization"] = "Bearer " + key
+    return h
+
+
 def count_tokens(port, text, timeout=30):
     """Exact token count from the loaded model's own tokenizer (POST /tokenize)."""
+    port, key = _target(port)
     c = _conn(port, timeout)
-    c.request("POST", "/tokenize", json.dumps({"content": text}), {"Content-Type": "application/json"})
+    c.request("POST", "/tokenize", json.dumps({"content": text}), _headers(key))
     r = c.getresponse()
     body = r.read()
     c.close()
@@ -42,8 +58,9 @@ def stream_chat(port, messages, stats, *, max_tokens=512, temperature=0.7, top_p
     stats.update(ttft_s=None, total_s=None, content_chunks=0, completion_tokens=None, prompt_tokens=None,
                  tokens_per_s=None, prompt_tokens_per_s=None, finish_reason=None, chunk_times=[])
     t0 = time.monotonic()
+    port, key = _target(port)
     c = _conn(port, timeout)
-    c.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json", "Accept": "text/event-stream"})
+    c.request("POST", "/v1/chat/completions", json.dumps(body), _headers(key, Accept="text/event-stream"))
     r = c.getresponse()
     if r.status != 200:
         detail = r.read(500)
