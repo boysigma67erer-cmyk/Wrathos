@@ -36,5 +36,5 @@ jobs:
           sudo chmod +x /usr/local/bin/repo || true
           git config --global user.name probe; git config --global user.email probe@example.invalid; git config --global color.ui false
           repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r1 --depth=1 --partial-clone --no-tags -q </dev/null
-          echo "git projects in the manifest: $(repo list 2>/dev/null | wc -l)"
+          echo "git projects in the manifest: $(repo list -a 2>/dev/null | wc -l)"
           du -sh .repo 2>/dev/null | cut -f1 | sed 's/^/manifest metadata size: /'

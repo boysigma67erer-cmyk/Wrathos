@@ -18,4 +18,4 @@
   prompt text** — treat it as potentially sensitive.
 
 **Local exposure**
-- While running, the llama-server port accepts any local process without authentication (see `WRATHAI_SECURITY.md`).
+- While running, the llama-server port is loopback-only and requires a per-session key; a process running as the same user can still read that key (see `WRATHAI_SECURITY.md`).

@@ -9,6 +9,9 @@ Linux 6.6 (minimal hardened config) + `wrathinit` (own PID 1, C) + static BusyBo
 Run with QEMU (Linux/macOS/WSL/Termux, no root): `sh run.sh` (offline), `--net`, `--admin`, `--bare`, `--help`. Exit QEMU: Ctrl+A, X.
 Scripts are started with `sh`/`bash` explicitly so a checkout without exec bits works.
 
+## WrathOS Obsidian (Android-compatible, multi-device direction: planning only)
+No Android image exists yet. What builds today and what cannot: `WRATHOS_BUILD_READINESS.md`. Feasibility, architecture proposal and device-support strategy: `docs/platform/`. Device registry and the evidence rule for "supported": `devices/`, `docs/DEVICE_COMPATIBILITY.md`.
+
 ## WrathAI (local AI assistant, prototype)
 `wrathai/` runs a real open-weight model locally through llama.cpp: `python3 -m wrathai doctor | models | ask | chat | bench`. No cloud, no telemetry. CI-verified on x86-64 with Qwen3-1.7B (real streamed answers, multi-turn memory, loopback-only server); **not yet run on ARM64 or a phone.** Docs: `docs/wrathai/` (start with `WRATHAI_ARCHITECTURE.md`, `WRATHAI_BUILD_GUIDE.md`, `WRATHAI_KNOWN_ISSUES.md`).
 

@@ -35,3 +35,6 @@ Evidence consulted this session (fetched, not recalled): source.android.com *Req
 
 ## Planned layers (AOSP-first; none exist)
 kernel + vendor/HAL → Android init/framework (AOSP) → WrathOS system apps/launcher/settings → privacy/permission layer → Linux-app container → signed OTA + recovery.
+
+## Android platform direction
+The multi-device AOSP-based proposal (layers, device-porting framework, OTA, testing, and which parts of this lab carry over) is in `docs/platform/ARCHITECTURE.md`. It is a proposal; this document describes only the QEMU lab.
