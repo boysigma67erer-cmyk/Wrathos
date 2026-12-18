@@ -102,7 +102,7 @@ CI run `49063745259` (workflow `wrathai`, same commit): `unit` 45 tests OK; `inf
 key is rejected by the real server [HTTP 401]". ARM64 decode about 18 tokens/s on the runner (a CI runner is not a phone).
 
 CI run `49063745208` (workflow `platform-probe`): see `docs/platform/FEASIBILITY.md` section 5 and `docs/STATUS.md`.
-The AOSP manifest is reachable and `repo init` of `android-16.0.0_r1` works, which is **not** a build.
+The AOSP manifest is reachable and `repo init` of `android-16.0.0_r1` works; re-run `50118828393` counts 987 git projects in that manifest (24 MB of metadata). Neither is a build: no source was synced.
 
 ## 7. Artifacts and verification
 
@@ -140,7 +140,7 @@ attempt to push binaries from CI was blocked by a safety check and was not retri
 
 ## 10. Next steps toward emulator and physical-device testing
 
-1. Re-run `platform-probe` to get the real project count of the Android 16 manifest.
+1. Estimate the source download size: 987 projects are listed in the Android 16 manifest, and none has been synced yet.
 2. On the x86-64 runner (`/dev/kvm` present), test whether a **prebuilt** Cuttlefish/emulator image boots. This
    tests the harness, not WrathOS. Only then decide how to build a WrathOS emulator image.
 3. Owner names one non-primary test device. Record its facts in `devices/` from public sources (status `researched`).
