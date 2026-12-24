@@ -42,5 +42,14 @@ for c in all default lo; do
   eq send-redirects-off-$c  /proc/sys/net/ipv4/conf/$c/send_redirects 0
 done
 eq rp-filter-default      /proc/sys/net/ipv4/conf/default/rp_filter 1
+# 1.3 tools: they must be installed, run as the unprivileged user, and the help text may only name commands that exist
+t  tools-installed        sh -c 'for c in secaudit sysinfo privacy help xmas; do test -x /bin/$c || exit 1; done'
+t  secaudit-no-fail       sh -c '/bin/secaudit | grep -q "^SECAUDIT DONE .* fail=0$"'
+t  sysinfo-runs           sh -c '/bin/sysinfo | grep -q "^health"'
+t  privacy-runs           sh -c '/bin/privacy | grep -q "^hostname"'
+t  help-names-exist       sh -c 'for c in $(/bin/help | sed -n "s/^  \([a-z][a-z]*\) .*/\1/p"); do [ "$c" = theme ] || command -v "$c" >/dev/null || exit 1; done'
+t  help-shell-tools-exist sh -c 'for c in $(/bin/help | sed -n "s/^Shell tools: \(.*[a-z]\)  (.*/\1/p"); do command -v "$c" >/dev/null || exit 1; done'
+t  theme-command          sh -c '. /etc/wrath-theme.sh; command -v theme'
+t  theme-presentation-only sh -c '! grep -qE "/proc/sys|mount|iptables|chmod" /etc/wrath-theme.sh /bin/xmas'
 echo "SELFTEST DONE pass=$p fail=$f"
 [ "$f" -eq 0 ]

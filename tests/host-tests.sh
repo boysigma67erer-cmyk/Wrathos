@@ -41,6 +41,13 @@ step "kernel.config checks" sh tests/kconfig-check.sh
 step "device registry: evidence gate (19 tests) and matrix in sync" sh -c 'python3 -B tests/host/test_devices.py && python3 -B tools/devices.py check'
 step "build.sh source pinning (hash mismatch, mirrors, cache, stale tree)" bash tests/build-fetch-test.sh
 step "run.sh options against a stub qemu (typos refused, WRATH_APPEND validated)" sh tests/run-sh-test.sh
+step "in-guest tools on fixture trees (secaudit pass+fail cases, sysinfo, privacy, help, Christmas theme)" sh tests/host/test_tools.sh
+step "VERSION, /etc/motd, wrathinit and tools/wrath agree on the version" sh -c 'v=$(cat VERSION); grep -q "WrathOS $v" overlay/etc/motd && grep -q "WrathOS $v" src/wrathinit.c && grep -q "$v" tools/wrath'
+step "every overlay script is valid POSIX sh syntax" sh -c 'for f in overlay/bin/* overlay/etc/profile overlay/etc/wrath-theme.sh overlay/etc/udhcpc.script; do sh -n "$f" || { echo "syntax error: $f"; exit 1; }; done'
+step "every overlay/bin script is executable in git (build.sh also sets modes)" sh -c 'for f in overlay/bin/*; do [ -x "$f" ] || { echo "not executable: $f"; exit 1; }; done'
+step "build.sh installs every overlay/bin script with mode 0755" sh -c 'for f in overlay/bin/*; do grep -q "rootfs/bin/${f##*/}" build.sh || { echo "build.sh does not chmod ${f##*/}"; exit 1; }; done'
+step "CI runs every in-guest test script" sh -c 'for f in tests/boot-test.sh tests/admin-test.sh tests/net-test.sh tests/theme-test.sh tests/bare-test.sh; do grep -q "$f" .github/workflows/ci.yml || { echo "ci.yml does not run $f"; exit 1; }; done'
+
 
 # 4. wrathinit: -Werror build, then unit tests against the REAL src/wrathinit.c
 if [ -z "$CC" ]; then skip "wrathinit tests" "no C compiler"; skip "bare unit tests" "no C compiler"

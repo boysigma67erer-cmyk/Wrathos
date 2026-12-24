@@ -1,11 +1,22 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# privacy - what this boot does and does not protect. Each line is read from the running system.
+# Test hooks (environment): WRATH_PROC (default /proc), WRATH_SYS (/sys).
+P=${WRATH_PROC:-/proc}; S=${WRATH_SYS:-/sys}
 echo "== WrathOS privacy report =="
-echo "user         : $(id -un) (uid $(id -u))   no_new_privs: $(grep NoNewPrivs /proc/self/status | cut -f2)"
-echo "hostname     : $(hostname)  (random per boot)"
-echo "persistence  : $(grep -c ' /dev/vd' /proc/mounts) disks mounted; root is RAM (erased at power-off)"
-echo "network      : $(ls /sys/class/net | grep -Ev '^(lo|sit0)$' | tr '\n' ' ')"
-for i in /sys/class/net/*; do n=${i##*/}; case $n in lo|sit0) continue;; esac; echo "  $n state=$(cat $i/operstate) mac=$(cat $i/address)"; done
-[ -z "$(ls /sys/class/net | grep -Ev '^(lo|sit0)$')" ] && echo "  (no NIC attached: fully offline)"
-echo "hardening    : kptr_restrict=$(cat /proc/sys/kernel/kptr_restrict) dmesg_restrict=$(cat /proc/sys/kernel/dmesg_restrict) ptrace_scope=$(cat /proc/sys/kernel/yama/ptrace_scope) aslr=$(cat /proc/sys/kernel/randomize_va_space)"
-echo "mounts       : $(grep -E ' /(tmp|run|dev/shm) ' /proc/mounts | grep -c noexec)/3 scratch dirs noexec"
-echo "cmdline      : $(cat /proc/cmdline)"
+echo "user         : $(id -un) (uid $(id -u))   no_new_privs: $(awk '$1=="NoNewPrivs:"{print $2}' "$P/self/status" 2>/dev/null)"
+h=$(cat "$P/sys/kernel/hostname" 2>/dev/null)
+case $h in wrath-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) hn="random per boot";; *) hn="NOT the random wrath-xxxxxx name set by wrathinit";; esac
+echo "hostname     : $h  ($hn)"
+bd=$(awk '$1 ~ /^\/dev\//{n++} END{print n+0}' "$P/mounts" 2>/dev/null)
+rt=$(awk '$2=="/"{t=$3} END{print t}' "$P/mounts" 2>/dev/null)
+case $rt in rootfs|ramfs|tmpfs) rr="root is RAM ($rt): erased at power-off";; *) rr="root is $rt: NOT RAM-backed";; esac
+echo "persistence  : $bd block-device file system(s) mounted; $rr"
+nics=""; for i in "$S"/class/net/*; do [ -e "$i" ] || continue; n=${i##*/}; case $n in lo|sit0) continue;; esac; nics="$nics $n"; done
+echo "network      :${nics:- (none)}"
+for n in $nics; do echo "  $n state=$(cat "$S/class/net/$n/operstate" 2>/dev/null) mac=$(cat "$S/class/net/$n/address" 2>/dev/null)"; done
+[ -n "$nics" ] || echo "  (no NIC attached: fully offline)"
+echo "hardening    : kptr_restrict=$(cat "$P/sys/kernel/kptr_restrict" 2>/dev/null) dmesg_restrict=$(cat "$P/sys/kernel/dmesg_restrict" 2>/dev/null) ptrace_scope=$(cat "$P/sys/kernel/yama/ptrace_scope" 2>/dev/null) aslr=$(cat "$P/sys/kernel/randomize_va_space" 2>/dev/null)"
+echo "mounts       : $(grep -E ' /(tmp|run|dev/shm) ' "$P/mounts" 2>/dev/null | grep -c noexec)/3 scratch dirs noexec"
+echo "cmdline      : $(cat "$P/cmdline" 2>/dev/null)"
+echo "more         : 'secaudit' checks the protections one by one; 'sysinfo' shows the machine"
