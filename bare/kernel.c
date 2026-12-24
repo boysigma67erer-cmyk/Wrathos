@@ -35,10 +35,10 @@ static void cmd_help(void){ puts("help clear echo <txt>   uptime   mem   peek <a
 static void usage(const char*u){ puts("usage: "); puts(u); putc('\n'); }
 
 __attribute__((noreturn)) static void shell(void){
-  char line[128]; char*av[8];
+  char line[128]; char*av[64];   /* 127 chars hold at most 64 words: nothing is ever dropped */
   for(;;){
     puts("\x1b[1;32mwrath\x1b[0m> "); readline_(line,sizeof line);
-    int ac=w_split(line,av,8); if(!ac) continue; const char*c=av[0];
+    int ac=w_split(line,av,64); if(!ac) continue; const char*c=av[0];
     if(!w_strcmp(c,"help")) cmd_help();
     else if(!w_strcmp(c,"clear")) puts("\x1b[2J\x1b[H");
     else if(!w_strcmp(c,"echo")){ for(int i=1;i<ac;i++){ puts(av[i]); putc(' ');} putc('\n'); }
