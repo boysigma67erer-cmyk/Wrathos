@@ -7,15 +7,15 @@ The nine attributes per feature: **Purpose · User benefit · Dependencies · Ar
 
 ## Implemented in milestone 1 (branch `dev/1.3-m1`)
 
-**`secaudit` — Wrath Security Center (CLI)** · Stable candidate · *Status: written, host-tested on fixtures (63 checks incl. fail cases); in-guest run UNTESTED until CI.*
+**`secaudit` — Wrath Security Center (CLI)** · Stable candidate · *Status: host-tested on fixtures (63 checks incl. fail cases); in the CI guest: pass=61 warn=2 fail=0.*
 Purpose: check the live system against the hardening wrathinit promises. · Benefit: a user or CI can see which protection is missing and how to fix it; exit status 1 on FAIL. · Dependencies: BusyBox `find awk grep cut`; reads `/proc`, `/sys`. · Architecture: one overlay script, no daemon, no new privileges. · Security: read-only; runs as the unprivileged user. · Privacy: prints no secrets; shows the DNS server in use. · Risk: Low (false PASS if a path is missing: missing sysctls are reported as INFO, never as PASS). · Test: fixture trees via `WRATH_PROC/WRATH_SYS/WRATH_FSROOT`, plus `selftest` and `boot-test` in QEMU. · Priority: done.
 
-**`sysinfo` — system monitor** · Stable candidate · *host-tested on fixtures; in-guest UNTESTED until CI.*
+**`sysinfo` — system monitor** · Stable candidate · *host-tested on fixtures; runs in the CI guest (selftest checks it).*
 Purpose: hostname, kernel, uptime, load, CPU, memory, processes, disks, NICs, tmpfs usage, health verdict (low memory, high load, full scratch space). · Benefit: first look when something is slow. · Dependencies: `/proc`, `/sys`, `df`. · Architecture: overlay script. · Security/Privacy: read-only, local only. · Risk: Low. · Test: fixtures incl. low-memory and high-load cases. · Priority: done.
 
 **`privacy` report (rewritten)** · Stable candidate · values are derived, not asserted (see AUD-06).
 
-**Christmas Edition (`theme=christmas`, `run.sh --christmas`, `theme` command, `xmas`)** · Stable candidate (presentation only) · *host-tested; in-guest `tests/theme-test.sh` UNTESTED until CI.*
+**Christmas Edition (`theme=christmas`, `run.sh --christmas`, `theme` command, `xmas`)** · Stable candidate (presentation only) · *host-tested; `tests/theme-test.sh` passes in CI for both themes.*
 Purpose: seasonal startup scene: the existing WRATH banner unchanged (first five lines of `/etc/motd`, printed by `head`), an original mascot with a Santa hat, a greeting, about one second of snowfall on a colour terminal, a green/red prompt. · Benefit: fun, no cost. · Dependencies: none beyond the shell. · Architecture: `/etc/wrath-theme.sh` and `/bin/xmas`, sourced from `/etc/profile`; `wrathinit.c` knows nothing about themes (a host test greps for that). · Security: no change to sysctls, mounts, networking or permissions (host test greps the theme files for such commands; the in-guest test requires the selftest and `secaudit` to pass in both themes). · Privacy: none. · Risk: Very low. Opt-in; `theme standard` reverts. Plain output when piped, `NO_COLOR`, or `TERM=dumb`. · Priority: done. *The mascot is an original drawing, not the Android robot; the owner may replace it with their own art (`overlay/bin/xmas`).*
 
 ## Proposed next
@@ -50,7 +50,7 @@ Purpose: seasonal startup scene: the existing WRATH banner unchanged (first five
 - **Claiming device support, Android compatibility, or "unbreakable" security** — not demonstrated.
 
 ## Roadmap
-**1.3 (this branch):** audit fixes, kernel allocator/stack hardening (CI-verified), Security Center + system monitor + honest privacy report, opt-in Christmas Edition, tests wired into CI. Done when CI is green on the branch and the owner has reviewed the pull request.
+**1.3 (this branch, PR #1):** audit fixes, kernel allocator/stack hardening, Security Center + system monitor + honest privacy report, opt-in Christmas Edition, tests wired into CI. CI is green; waiting for the owner's review. Next in 1.3: `DEBUG_LIST` (OPN-01).
 **1.4:** networking and privacy (`netdiag`, DNS modes, IPv6 link-local flush fix, console-EOF back-off), recovery/sandbox/package-manager design documents, Landlock/netfilter/cgroups enabled in the lab one option at a time, `wrath explain`, WrathGuard prototype, multi-arch build groundwork (x86_64 first).
 **1.5:** encrypted persistent storage in QEMU, signed-image prototype, first Cuttlefish/AOSP evidence if the owner confirms AOSP-first and provides a build host.
 Owner decisions still needed: copyright-holder wording (`NOTICE.md`), confirm or reject AOSP-first, name a non-primary test device, build-machine budget, enable GitHub private vulnerability reporting, whether CI may publish binaries (explicit approval required).

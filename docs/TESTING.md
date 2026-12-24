@@ -29,10 +29,10 @@ Technique caveat: host tests compile the real source against shims; they prove l
 ## 1.3-dev (milestone 1)
 | Check | Result (sandbox, 2026-12-24) |
 |---|---|
-| `sh tests/host-tests.sh` | 41 steps, 0 failed, 0 skipped (before the kernel/doc commit; rerun result in STATUS.md) |
+| `sh tests/host-tests.sh` | 41 steps, 0 failed, 0 skipped (also in CI) |
 | `tests/host/test_tools.sh` (secaudit good fixture + 28 mutated fixtures, sysinfo, privacy, help, xmas, theme) | 63/63; deliberately breaking the setuid check made it FAIL (checked) |
 | New unit tests for the fixed bugs against the ORIGINAL sources | failed before the fixes (run.sh 3 cases, wrathinit 2, bare 1), pass after |
-| In-guest: `selftest` additions, `secaudit` fail=0, `tests/theme-test.sh`, kernel REQUIRE checks on the resolved config | **not run in the sandbox (no QEMU); CI is the only evidence** |
+| In-guest (QEMU, GitHub Actions run `51605652727`, commit `c388b95`) | host 41/41; selftest 47/47; `secaudit` pass=61 warn=2 fail=0; `theme-test` 8 checks per theme PASS; admin-test, net-test, bare-test PASS; resolved kernel config passes all new REQUIRE checks. Not run on hardware. |
 
 ## WrathAI
 See `docs/wrathai/WRATHAI_TESTING.md` (42 unit tests; real-inference integration test, 15/15 on CI run `48964156738`).
