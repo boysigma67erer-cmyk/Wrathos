@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3-dev (2026-12-24, branch `dev/1.3-m1`, milestone 1) — audit fixes, Security Center, Christmas Edition
+Audit ledger with evidence per finding: `docs/AUDIT_1.3.md`. Plan: `docs/FEATURE_PLAN.md`.
+- Fixed (each with a test that failed before): `run.sh` let `$TERM` inject kernel arguments such as `admin`; `valid_dns` accepted garbage; `cmdline` buffer 1024 cut late arguments; wrath-core `w_split` merged tokens; version strings disagreed (`VERSION` file + test).
+- Kernel (`kernel.config`, REQUIRE checks added; **UNTESTED until CI**): `SLUB_TINY` off + `SLAB_FREELIST_RANDOM/HARDENED`, `SLAB_MERGE_DEFAULT` off, `LEGACY_TIOCSTI` off, `VMAP_STACK`, `UNMAP_KERNEL_AT_EL0`, `ARM64_SW_TTBR0_PAN`, `ARM64_E0PD`, `RODATA_FULL_DEFAULT_ENABLED`.
+- New in-guest tools: `secaudit`, `sysinfo`; `privacy` rewritten to derive its claims; `help` corrected; `selftest` extended (tool presence, `secaudit` fail=0, help names exist, theme is presentation-only).
+- Christmas Edition: `theme=christmas` / `run.sh --christmas` / `theme christmas`; opt-in, reversible, banner unchanged, no effect on security settings (`tests/theme-test.sh` in CI).
+- Tests: `tests/host/test_tools.sh` (63 fixture checks), version/syntax/exec-bit/CI-coverage steps in `tests/host-tests.sh`, `tests/theme-test.sh`; `tests/boot-test.sh` prints the live audit. `tools/initramfs.py` lint accepts the new tools as optional-but-executable.
+
 ## Unreleased (2026-12-13) — build integrity and WrathAI 0.1.0
 - `build.sh`: official BusyBox/Linux tarballs, SHA-256 pins in `sources.sha256` are mandatory (fail closed), cached tarballs re-hashed, extracted trees reused only with the matching stamp, deterministic inputs, toolchain and output hashes recorded in `work/`. CI job `reproducible` shows two clean builds on one runner are identical, but `initramfs.cpio.gz` differed between runners (cpio embedded inode/device numbers); `build.sh` now normalizes them (`tools/initramfs.py normalize`, 8 unit tests) and the new CI job `cross-job-reproducibility` compares across runners (run `49063745206`: identical).
 - Obsidian groundwork (no Android build exists yet): `WRATHOS_BUILD_READINESS.md` (what builds, what cannot, evidence); `docs/platform/` (feasibility study, architecture proposal, device-support strategy for a multi-device AOSP-based platform; AOSP-first is a recommendation, unvalidated); device registry `devices/*.json` + `tools/devices.py` (a device cannot be marked supported without dated boot, hardware, OTA and recovery evidence; the matrix in `docs/DEVICE_COMPATIBILITY.md` is generated); `platform-probe` workflow (read-only: runner resources, AOSP manifest reachability, `repo init` without sync).

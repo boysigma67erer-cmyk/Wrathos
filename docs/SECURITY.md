@@ -17,8 +17,10 @@ Verification level: **S** = in-guest selftest (reproduced in CI, 22/22), **H** =
 - Kernel options: STACKPROTECTOR_STRONG, SYN_COOKIES, RANDOMIZE_KSTACK_OFFSET added to `kernel.config` (C, U — the shipped `Image` does NOT have them). `build.sh` fails if a REQUIRE option is missing from the *resolved* config.
 - wrathinit build flags in `build.sh`: stack protector strong, `_FORTIFY_SOURCE=2`, full RELRO, static (never run).
 
+- 1.3-dev (host-tested; kernel parts UNTESTED until CI): `secaudit` live audit; heap freelist randomisation and hardening (`SLUB_TINY` was disabling them), `VMAP_STACK`, KPTI, SW PAN, E0PD, no `LEGACY_TIOCSTI`; `run.sh` no longer lets `$TERM` add kernel arguments. Details: `docs/AUDIT_1.3.md`.
+
 ## NOT implemented (honest list)
-Verified boot, signed/rollback-safe updates, encrypted storage, mandatory access control (SELinux/Landlock), per-app UIDs/sandboxes, permission broker, VMAP_STACK, secure IPC, audit log, recovery mode, dependency/CVE auditing, source-hash pinning of BusyBox/Linux downloads (optional env vars only).
+Verified boot, signed/rollback-safe updates, encrypted storage, mandatory access control (SELinux/Landlock), per-app UIDs/sandboxes, permission broker, secure IPC, audit log, recovery mode, dependency/CVE auditing, source-hash pinning of BusyBox/Linux downloads (optional env vars only).
 
 ## Known boundaries / limits
 - C: the `admin` argument gives a root shell; without verified boot anyone who controls the command line controls the guest.
