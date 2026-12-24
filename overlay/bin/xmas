@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# xmas - WrathOS Christmas Edition startup scene. Presentation only: prints text, optionally a short (about one
+# second) snowfall; reads /etc/motd; touches nothing else. The WRATH banner is the first five lines of /etc/motd,
+# printed unchanged. Colour and animation only on a real terminal; NO_COLOR, TERM=dumb or a pipe turn them off,
+# XMAS_FAST=1 turns the animation off. Return to the standard terminal with: theme standard
+M=${WRATH_MOTD:-/etc/motd}
+COL=""; ANIM=""
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then COL=1; [ -n "${XMAS_FAST:-}" ] || ANIM=1; fi
+if [ -n "$ANIM" ] && ! sleep 0.01 2>/dev/null; then ANIM=""; fi        # fractional sleep unavailable: no animation
+L() { if [ -n "$COL" ]; then printf '\033[%sm%s\033[0m\n' "$1" "$2"; else printf '%s\n' "$2"; fi; }
+if [ -n "$ANIM" ]; then
+  for r in '   *      .     *      .       *     .  ' ' .     *      .   *      .     *    ' '    .   *     .      *    .      * ' '  *    .      *     .     *     .   '; do
+    L '1;37' "$r"; sleep 0.12 2>/dev/null; done
+fi
+head -n 5 "$M"                                                        # the banner, exactly as in /etc/motd
+echo
+n=0
+while IFS= read -r line; do                                           # an original friendly mascot in a Santa hat and scarf
+  n=$((n+1)); case $n in 1|2|3) c='1;31';; 4) c='1;37';; 9) c='1;32';; *) c='0';; esac; L "$c" "$line"
+done <<'ART'
+             ,--.
+            /    \__
+           /   ,-.  `o
+      ,===/===/===\===`,
+      |    .------.    |
+      |   (  o  o  )   |
+      |   (   \/   )   |
+      '---._______.---'
+        ~~~~~|   |~~~~~
+ART
+echo
+L '1;32' ' Merry Christmas from WrathOS!'
+L '1;31' ' Your device. Your control. Happy holidays.'
+L '0'    ' (This theme is cosmetic and is not saved. Back to the standard terminal: theme standard)'
+tail -n +6 "$M"                                                       # blank line, version, commands

@@ -123,6 +123,8 @@ jobs:
         run: bash tests/boot-test.sh
       - name: root-shell decision in the booted guest (admin=0, admin=off, admin=maybe, adminx must NOT give root)
         run: bash tests/admin-test.sh
+      - name: Christmas Edition is opt-in, reversible and changes nothing else (default boot vs theme=christmas)
+        run: bash tests/theme-test.sh
       - name: networking (DHCP address, route, DNS, MAC)
         run: bash tests/net-test.sh
       - name: bare-metal kernel built by gcc boots and recovers from a fault
