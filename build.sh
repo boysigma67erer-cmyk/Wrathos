@@ -106,8 +106,8 @@ cp busybox-1.36.1/busybox rootfs/bin/
 ( cd rootfs; for a in $(cat ../busybox-1.36.1/busybox.links); do mkdir -p ".$(dirname "$a")"; [ -L ".$a" ] || [ -e ".$a" ] || ln -s /bin/busybox ".$a"; done; rm -f sbin/init )
 cp wrathinit rootfs/init; cp -a "$ROOT"/overlay/* rootfs/
 # Do not trust the checkout's mode bits (tarballs and Android storage drop them): set them explicitly.
-chmod 0755 rootfs/init rootfs/bin/busybox rootfs/bin/selftest rootfs/bin/privacy rootfs/bin/help rootfs/etc/udhcpc.script
-chmod 0644 rootfs/etc/passwd rootfs/etc/group rootfs/etc/profile rootfs/etc/motd rootfs/etc/resolv.conf
+chmod 0755 rootfs/init rootfs/bin/busybox rootfs/bin/selftest rootfs/bin/privacy rootfs/bin/help rootfs/bin/secaudit rootfs/bin/sysinfo rootfs/bin/xmas rootfs/etc/udhcpc.script
+chmod 0644 rootfs/etc/passwd rootfs/etc/group rootfs/etc/profile rootfs/etc/wrath-theme.sh rootfs/etc/motd rootfs/etc/resolv.conf
 find rootfs -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 # -R 0:0: without it cpio records the BUILDER's uid, and uid 1000 (a typical desktop user) is the
 # unprivileged WrathOS user, who would then own /init, /bin/busybox and /etc/passwd.

@@ -75,8 +75,8 @@ static void w_fmt_uptime(char *out, u64 ms) {
 /* ---- command line splitting ------------------------------------------------------------- */
 static int w_split(char *s, char **argv, int max) {
   int n = 0;
-  while (*s && n < max) { while (*s == ' ') *s++ = 0; if (!*s) break; argv[n++] = s; while (*s && *s != ' ') s++; }
-  return n;
+  while (*s && n < max) { while (*s == ' ') *s++ = 0; if (!*s) break; argv[n++] = s; while (*s && *s != ' ') s++; if (*s) *s++ = 0; }
+  return n;   /* every returned token is NUL-terminated; tokens beyond max are dropped, never merged into the last one */
 }
 
 /* ---- RAM filesystem --------------------------------------------------------------------- */

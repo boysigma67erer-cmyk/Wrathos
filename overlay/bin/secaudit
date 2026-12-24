@@ -1,0 +1,139 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# secaudit - security audit of the RUNNING WrathOS system. Every line is derived from live state (/proc, /sys,
+# the mount table, the file system); nothing is printed green unless it was checked just now.
+#   secaudit          report; exit status 1 if any FAIL
+# PASS = checked and fine   FAIL = a protection WrathOS promises is not in effect   WARN = a risk worth knowing about
+# INFO = context. A "fix:" line follows every FAIL and WARN.
+# Test hooks (environment): WRATH_PROC (default /proc), WRATH_SYS (/sys), WRATH_FSROOT (/, scanned with find).
+P=${WRATH_PROC:-/proc}; S=${WRATH_SYS:-/sys}; R=${WRATH_FSROOT:-/}
+pass=0; fail=0; warn=0
+out(){ printf '%-5s %-10s %s\n' "$1" "$2" "$3"; [ -z "$4" ] || printf '      %-10s fix: %s\n' "" "$4"; }
+ok(){ pass=$((pass+1)); out PASS "$1" "$2"; }
+no(){ fail=$((fail+1)); out FAIL "$1" "$2" "$3"; }
+wn(){ warn=$((warn+1)); out WARN "$1" "$2" "$3"; }
+inf(){ out INFO "$1" "$2"; }
+st(){ awk -v k="$1:" '$1==k{print $2; exit}' "$P/self/status" 2>/dev/null; }
+INITFIX="wrathinit sets this at boot; a different value means init did not run as shipped (custom boot or modified image)"
+
+echo "== WrathOS security audit =="
+# ---- privilege -------------------------------------------------------------------------------------
+uid=$(st Uid); nnp=$(st NoNewPrivs); cap=$(st CapEff)
+if [ "$uid" = 0 ]; then
+  wn privilege "this is a ROOT session (admin mode): the audit runs, but root can change everything it checks" "boot without the 'admin' argument for the unprivileged session"
+elif [ -z "$uid" ]; then
+  wn privilege "could not read this process's uid from $P/self/status"
+else
+  ok privilege "unprivileged session (uid $uid)"
+  if [ "$nnp" = 1 ]; then ok privilege "no_new_privs is set: setuid programs cannot raise privileges"
+  else no privilege "no_new_privs is not set" "the session must be started by wrathinit"; fi
+  case $cap in
+    *[!0]*) no privilege "effective capabilities are $cap; an unprivileged session must hold none" "the session must be started by wrathinit";;
+    0*)     ok privilege "no effective capabilities";;
+    *)      wn privilege "could not read the effective capabilities";;
+  esac
+fi
+# ---- boot configuration (kernel command line) ------------------------------------------------------
+cl=$(cat "$P/cmdline" 2>/dev/null)
+has(){ set -f; for w in $cl; do if [ "$w" = "$1" ]; then set +f; return 0; fi; done; set +f; return 1; }
+if has admin || has admin=1 || has admin=on || has admin=yes || has admin=true; then
+  wn boot "the boot arguments request the root shell (admin)" "boot without 'admin'"
+else ok boot "the boot arguments do not request the root shell"; fi
+if has net=on; then inf boot "networking was requested (net=on); the default is offline"; else ok boot "offline mode: net=on was not requested"; fi
+for a in init_on_free=1 slab_nomerge randomize_kstack_offset=on; do
+  if has $a; then ok boot "kernel argument $a is present"; else wn boot "kernel argument $a is missing (custom boot?)" "start with run.sh, which passes it"; fi
+done
+# ---- kernel hardening values -----------------------------------------------------------------------
+sc(){ f=$P/sys/$2
+  if [ ! -e "$f" ]; then inf kernel "$4: not present in this kernel (the feature is compiled out)"; return; fi
+  v=$(cat "$f" 2>/dev/null)
+  if [ "$v" = "$3" ]; then ok kernel "$4 = $v"; else no kernel "$4 = ${v:-unreadable} (expected $3)" "$INITFIX"; fi; }
+sc x kernel/kptr_restrict 2 kptr_restrict;          sc x kernel/dmesg_restrict 1 dmesg_restrict
+sc x kernel/randomize_va_space 2 randomize_va_space; sc x kernel/yama/ptrace_scope 3 yama.ptrace_scope
+sc x fs/suid_dumpable 0 suid_dumpable;               sc x fs/protected_symlinks 1 protected_symlinks
+sc x fs/protected_hardlinks 1 protected_hardlinks;   sc x fs/protected_fifos 2 protected_fifos
+sc x fs/protected_regular 2 protected_regular;       sc x net/ipv4/tcp_syncookies 1 tcp_syncookies
+sc x net/ipv4/icmp_echo_ignore_all 1 icmp_echo_ignore_all; sc x net/ipv4/ip_forward 0 ip_forward
+sc x net/ipv6/conf/all/forwarding 0 ipv6.forwarding;  sc x net/ipv6/conf/all/accept_ra 0 ipv6.accept_ra
+sc x net/ipv6/conf/all/accept_redirects 0 ipv6.accept_redirects
+for i in $P/sys/net/ipv4/conf/*; do [ -d "$i" ] || continue; n=${i##*/}
+  sc x net/ipv4/conf/$n/accept_redirects 0 "ipv4.$n.accept_redirects"; sc x net/ipv4/conf/$n/accept_source_route 0 "ipv4.$n.accept_source_route"
+  sc x net/ipv4/conf/$n/send_redirects 0 "ipv4.$n.send_redirects"; done
+sc x net/ipv4/conf/all/rp_filter 1 ipv4.all.rp_filter
+if [ -e "$P/sys/kernel/core_pattern" ]; then
+  case $(cat "$P/sys/kernel/core_pattern" 2>/dev/null) in '|/bin/false') ok kernel "core dumps are discarded (core_pattern = |/bin/false)";;
+    *) no kernel "core_pattern can write core files" "$INITFIX";; esac
+else inf kernel "core dumps: not present in this kernel (CONFIG_COREDUMP is off)"; fi
+# ---- mounts ----------------------------------------------------------------------------------------
+mo(){ m=$1; shift; l=$(awk -v m="$m" '$2==m{x=$0} END{print x}' "$P/mounts" 2>/dev/null)
+  if [ -z "$l" ]; then wn mounts "$m is not a separate mount"; return; fi
+  opts=$(echo "$l" | awk '{print $4}'); miss=""
+  for o in "$@"; do case ",$opts," in *",$o,"*) ;; *) miss="$miss $o";; esac; done
+  if [ -z "$miss" ]; then ok mounts "$m is mounted $*"; else no mounts "$m lacks:$miss  (has: $opts)" "$INITFIX"; fi; }
+mo /sys nosuid nodev noexec; mo /dev nosuid noexec
+for m in /dev/shm /tmp /run; do mo $m nosuid nodev noexec; done
+mo /home/user nosuid nodev
+po=$(awk '$2=="/proc"{x=$4} END{print x}' "$P/mounts" 2>/dev/null)
+case $po in
+  *hidepid=2*|*hidepid=invisible*) ok mounts "/proc hides other users' processes ($po)";;
+  "") wn mounts "/proc is not listed in the mount table";;
+  *) no mounts "/proc has no hidepid=2 (has: $po)" "$INITFIX";; esac
+# ---- storage and persistence -----------------------------------------------------------------------
+bd=$(awk '$1 ~ /^\/dev\//{n++} END{print n+0}' "$P/mounts" 2>/dev/null)
+if [ "$bd" = 0 ]; then ok storage "no block-device file system is mounted (nothing can persist)"
+else no storage "$bd block-device file system(s) are mounted" "WrathOS is RAM-only; umount them or boot without attached disks"; fi
+rt=$(awk '$2=="/"{t=$3} END{print t}' "$P/mounts" 2>/dev/null)
+case $rt in
+  rootfs|ramfs|tmpfs) ok storage "the root file system is RAM-backed ($rt)";;
+  "") wn storage "could not determine the root file system type";;
+  *) no storage "the root file system is $rt, not RAM" "WrathOS is RAM-only; boot the shipped initramfs";; esac
+if [ -d "$S/block" ]; then
+  b=""; for d in "$S"/block/*; do [ -e "$d" ] && b="$b ${d##*/}"; done
+  inf storage "block devices present:${b:- none}"; fi
+# ---- file system integrity (the RAM root) ----------------------------------------------------------
+x=$(find "$R" -xdev -type f \( -perm -4000 -o -perm -2000 \) 2>/dev/null | head -n 5)
+if [ -z "$x" ]; then ok integrity "no setuid/setgid files"; else no integrity "setuid/setgid files: $(echo $x)" "remove them; a user must never gain privileges by running a file"; fi
+x=$(find "$R" -xdev -type f -perm -0002 2>/dev/null | head -n 5)
+if [ -z "$x" ]; then ok integrity "no world-writable files"; else no integrity "world-writable files: $(echo $x)" "chmod o-w them"; fi
+x=$(find "$R" -xdev -type d -perm -0002 ! -perm -1000 2>/dev/null | head -n 5)
+if [ -z "$x" ]; then ok integrity "no world-writable directories without the sticky bit"; else no integrity "world-writable directories: $(echo $x)" "chmod o-w or set the sticky bit"; fi
+# ---- network exposure ------------------------------------------------------------------------------
+hexip(){ printf '%d.%d.%d.%d' "0x$(echo "$1" | cut -c7-8)" "0x$(echo "$1" | cut -c5-6)" "0x$(echo "$1" | cut -c3-4)" "0x$(echo "$1" | cut -c1-2)"; }
+exposed=""; loopback=""
+scan(){ f=$P/net/$1; [ -r "$f" ] || return 0
+  while read -r sl la ra state rest; do
+    [ "$sl" = sl ] && continue; [ "$state" = "$2" ] || continue
+    a=${la%:*}; p=$(printf '%d' "0x${la#*:}")
+    case $a in
+      0100007F|00000000000000000000000001000000|0000000000000000FFFF00000100007F) loopback="$loopback $1/$p";;
+      00000000) exposed="$exposed $1:0.0.0.0:$p";;
+      00000000000000000000000000000000) exposed="$exposed $1:[::]:$p";;
+      ????????) exposed="$exposed $1:$(hexip "$a"):$p";;
+      *) exposed="$exposed $1:[ipv6]:$p";;
+    esac
+  done < "$f"; }
+scan tcp 0A; scan tcp6 0A; scan udp 07; scan udp6 07
+[ -z "$loopback" ] || inf network "loopback-only listeners:$loopback"
+if [ -z "$exposed" ]; then ok network "nothing listens on a non-loopback address"
+else wn network "listening on a reachable address:$exposed" "stop the service or bind it to 127.0.0.1"; fi
+nics=""; for i in "$S"/class/net/*; do [ -e "$i" ] || continue; n=${i##*/}; case $n in lo|sit0) continue;; esac; nics="$nics $n"; done
+if [ -z "$nics" ]; then ok network "offline: no network interface is present"
+else
+  for n in $nics; do
+    mac=$(cat "$S/class/net/$n/address" 2>/dev/null); sec=$(echo "$mac" | cut -c2)
+    case $sec in 2|6|a|e|A|E) ok network "$n has a locally administered (random) MAC $mac";;
+      *) wn network "$n MAC $mac looks like a real hardware address" "boot with net=on so wrathinit assigns a random MAC";; esac; done
+  ns=$(awk '$1=="nameserver"{printf "%s ", $2}' "$R/etc/resolv.conf" 2>/dev/null)
+  if [ -n "$ns" ]; then inf network "DNS goes to ${ns}in clear text (UDP/53): the resolver and the network see every name you look up"
+  else inf network "no resolver is configured (/etc/resolv.conf is empty)"; fi
+fi
+# ---- CPU vulnerability status (reported by the kernel) ----------------------------------------------
+if [ -d "$S/devices/system/cpu/vulnerabilities" ]; then
+  for f in "$S"/devices/system/cpu/vulnerabilities/*; do [ -f "$f" ] || continue; n=${f##*/}; v=$(cat "$f" 2>/dev/null)
+    case $v in
+      "Not affected"*|Mitigation*) ok cpu "$n: $v";;
+      Vulnerable*) wn cpu "$n: $v" "no mitigation is active on this CPU/kernel combination";;
+      *) inf cpu "$n: $v";; esac; done
+else inf cpu "the kernel does not report CPU vulnerability status here"; fi
+echo "SECAUDIT DONE pass=$pass warn=$warn fail=$fail"
+[ "$fail" -eq 0 ]

@@ -26,6 +26,14 @@ Run ids and commits: see STATUS.md. Not seen: the artifact contents (the sandbox
 
 Technique caveat: host tests compile the real source against shims; they prove logic and signal handling, not behaviour on a real kernel. The 1.2 fixes `admin=0`, Ctrl-C, the shutdown-signal race and invalid `dns=` are **not** asserted by any in-guest test yet (the selftest does not cover them).
 
+## 1.3-dev (milestone 1)
+| Check | Result (sandbox, 2026-12-24) |
+|---|---|
+| `sh tests/host-tests.sh` | 41 steps, 0 failed, 0 skipped (also in CI) |
+| `tests/host/test_tools.sh` (secaudit good fixture + 28 mutated fixtures, sysinfo, privacy, help, xmas, theme) | 63/63; deliberately breaking the setuid check made it FAIL (checked) |
+| New unit tests for the fixed bugs against the ORIGINAL sources | failed before the fixes (run.sh 3 cases, wrathinit 2, bare 1), pass after |
+| In-guest (QEMU, GitHub Actions run `51605652727`, commit `c388b95`) | host 41/41; selftest 47/47; `secaudit` pass=61 warn=2 fail=0; `theme-test` 8 checks per theme PASS; admin-test, net-test, bare-test PASS; resolved kernel config passes all new REQUIRE checks. Not run on hardware. |
+
 ## WrathAI
 See `docs/wrathai/WRATHAI_TESTING.md` (42 unit tests; real-inference integration test, 15/15 on CI run `48964156738`).
 

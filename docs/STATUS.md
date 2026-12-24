@@ -17,6 +17,7 @@ Classification (from the project directive): **1** implemented and working · **
 
 | Component | Class | Evidence / what is missing |
 |---|---|---|
+| 1.3-dev tools (`secaudit`, `sysinfo`, `privacy`, `theme`/`xmas`) and kernel hardening (KRN-1..5) | 2 | Host fixture tests pass (63). CI run `51605652727` (branch `dev/1.3-m1`): booted guest passes selftest 47/47, `secaudit` fail=0 (2 CPU-vulnerability WARNs under emulation), theme test in both themes, resolved config has the new options. Runtime effect of each kernel option is not asserted separately; nothing on hardware. See `docs/AUDIT_1.3.md`. |
 | Linux 6.6 kernel (QEMU `virt`, arm64), as **rebuilt by CI** | 1 (VM scope) | Rebuilt from source (about 4 min on a GitHub runner), booted in QEMU, 22/22 in-guest selftest (run 2). The **committed** `Image` is the old 1.1 build. |
 | `kernel.config` hardening (stack protector, SYN cookies, kstack offset) | 2 | `build.sh` checks the *resolved* config and aborts if a REQUIRE option vanished; it passed in CI, so the options survive `olddefconfig`. Their runtime effect is not asserted by the in-guest selftest yet. `core_pattern` hardening is a no-op on this kernel (CONFIG_COREDUMP is off). |
 | `wrathinit` (PID 1) | 1 (VM scope) | CI-built init boots, drops to uid 1000, passes the selftest, handles the power menu and clean shutdown (boot-test). Host-tested: 27 unit + 17 PID-1 tests. **Fixes checked only on the host, not in a booted guest:** `admin=0`, Ctrl-C, shutdown-signal race, invalid `dns=`, mandatory-mount failure handling. |

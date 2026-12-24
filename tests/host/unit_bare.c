@@ -68,7 +68,10 @@ int main(void) {
   /* ---- split ---- */
   { char line[] = "  write  a   hello world "; char *av[8]; int n = w_split(line, av, 8);
     CHECK("split-count", n == 4); CHECK("split-tokens", !strcmp(av[0], "write") && !strcmp(av[3], "world")); }
-  { char line[] = "a b c d e"; char *av[3]; CHECK("split-respects-max", w_split(line, av, 3) == 3); }
+  { char line[] = "a b c d e"; char *av[3]; CHECK("split-respects-max", w_split(line, av, 3) == 3);
+    CHECK("split-last-token-is-not-merged-with-the-rest", !strcmp(av[0], "a") && !strcmp(av[1], "b") && !strcmp(av[2], "c")); }
+  { char line[128]; char *av[64]; int i; for (i = 0; i < 127; i++) line[i] = (i & 1) ? ' ' : 'a'; line[127] = 0;
+    int n = w_split(line, av, 64); CHECK("split-64-words-fit-a-127-char-line", n == 64 && !strcmp(av[63], "a")); }
   { char line[] = "   "; char *av[3]; CHECK("split-blank-line", w_split(line, av, 3) == 0); }
 
   /* ---- filesystem ---- */
