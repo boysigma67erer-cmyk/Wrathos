@@ -31,7 +31,7 @@ FIELDS = ("ino", "mode", "uid", "gid", "nlink", "mtime", "filesize",
 # Files that must be executable (the kernel/BusyBox exec them directly).
 MUST_EXEC = ("init", "bin/busybox", "bin/selftest", "bin/privacy", "bin/help", "etc/udhcpc.script")
 # Added in 1.3: not required (an archive built before 1.3 is still valid) but, when present, must be executable.
-OPTIONAL_EXEC = ("bin/secaudit", "bin/sysinfo", "bin/netdiag", "bin/xmas")
+OPTIONAL_EXEC = ("bin/secaudit", "bin/sysinfo", "bin/netdiag", "bin/wsandbox", "bin/xmas")
 
 
 class Entry:

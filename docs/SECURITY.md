@@ -23,7 +23,7 @@ Verification level: **S** = in-guest selftest (reproduced in CI, 22/22), **H** =
 - 1.3-dev (host-tested; booted and checked in CI run `51605652727`; runtime effect of each kernel option not asserted separately): `secaudit` live audit; heap freelist randomisation and hardening (`SLUB_TINY` was disabling them), `VMAP_STACK`, KPTI, SW PAN, E0PD, no `LEGACY_TIOCSTI`; `run.sh` no longer lets `$TERM` add kernel arguments. Details: `docs/AUDIT_1.3.md`.
 
 ## NOT implemented (honest list)
-Verified boot, signed/rollback-safe updates, encrypted storage, mandatory access control (SELinux/Landlock), per-app UIDs/sandboxes, permission broker, secure IPC, audit log, recovery mode, dependency/CVE auditing, source-hash pinning of BusyBox/Linux downloads (optional env vars only).
+Verified boot, signed/rollback-safe updates, encrypted storage, mandatory access control (SELinux), per-app UIDs and enforced app sandboxing (`wsandbox` is an experimental, opt-in tool: `docs/design/SANDBOX.md`), permission broker, secure IPC, audit log, recovery mode, dependency/CVE auditing, source-hash pinning of BusyBox/Linux downloads (optional env vars only).
 
 ## Known boundaries / limits
 - C: the `admin` argument gives a root shell; without verified boot anyone who controls the command line controls the guest.

@@ -49,6 +49,14 @@ step "build.sh installs every overlay/bin script with mode 0755" sh -c 'for f in
 step "CI runs every in-guest test script" sh -c 'for f in tests/boot-test.sh tests/admin-test.sh tests/net-test.sh tests/theme-test.sh tests/bare-test.sh; do grep -q "$f" .github/workflows/ci.yml || { echo "ci.yml does not run $f"; exit 1; }; done'
 
 
+# wsandbox: warning-free build, then behaviour tests against this host's kernel (exit 77 = no Landlock here)
+if [ -z "$CC" ]; then skip "wsandbox tests" "no C compiler"
+elif out=$("$CC" -std=gnu11 -O2 -Wall -Wextra -Wshadow -Wconversion -Werror -o "$W/wsandbox" src/wsandbox.c 2>&1); then
+  pass "wsandbox.c builds warning-free"
+  out=$(sh tests/host/test_wsandbox.sh "$W/wsandbox" 2>&1); case $? in
+    0) pass "wsandbox behaviour: file, socket, descriptor and process restrictions";; 77) skip "wsandbox behaviour" "$out";; *) fail "wsandbox behaviour" "$out";; esac
+else fail "wsandbox.c builds warning-free" "$out"; fi
+
 # 4. wrathinit: -Werror build, then unit tests against the REAL src/wrathinit.c
 if [ -z "$CC" ]; then skip "wrathinit tests" "no C compiler"; skip "bare unit tests" "no C compiler"
 else

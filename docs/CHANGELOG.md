@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3-dev (branch `dev/1.3-m3`, milestone 3): experimental sandbox and design documents
+- `wsandbox` (experimental, only runs when invoked): Landlock file restrictions, seccomp (no sockets by default), closed descriptors, process limit; refuses root, fails closed.
+- Kernel: `SECURITY_LANDLOCK` and `SECURITY_PATH` enabled (REQUIRE check added).
+- Design only: `docs/design/RECOVERY.md`, `docs/design/PACKAGE_MANAGER.md`.
+
 ## 1.3-dev (branch `dev/1.3-m2`, milestone 2): networking and privacy
 - `dns=off` (new); a non-empty invalid `dns=` now configures no resolver instead of 9.9.9.9 (behaviour change, AUD-08).
 - `netdiag`: read-only network state and verdict; queries only with `netdiag lookup <name>`.

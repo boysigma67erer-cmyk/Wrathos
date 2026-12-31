@@ -14,6 +14,8 @@ In the guest: `secaudit` (checks the running system against the hardening, with 
 
 **Milestone 2 (networking and privacy):** `netdiag`; boot with `dns=off` for no resolver (`WRATH_APPEND="dns=off" sh run.sh --net`); a mistyped `dns=` no longer falls back to a public resolver.
 
+**Milestone 3:** `wsandbox` (experimental) runs a program with fewer rights, e.g. `wsandbox --rw /tmp/work sh`. It is not a container: read `docs/design/SANDBOX.md`. Recovery and package manager are designs only (`docs/design/`).
+
 ## WrathOS Obsidian (Android-compatible, multi-device direction: planning only)
 No Android image exists yet. What builds today and what cannot: `WRATHOS_BUILD_READINESS.md`. Feasibility, architecture proposal and device-support strategy: `docs/platform/`. Device registry and the evidence rule for "supported": `devices/`, `docs/DEVICE_COMPATIBILITY.md`.
 

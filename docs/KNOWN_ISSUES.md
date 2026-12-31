@@ -24,7 +24,7 @@
 
 ## Design limitations (unchanged)
 13. `admin` boot arg = root shell (fail-closed parsing: only bare `admin` or `admin=1|on|yes|true`); no verified boot, so whoever controls the command line controls the guest.
-14. No MAC (SELinux/Landlock); a single shared uid for sessions.
+14. No system-wide MAC (SELinux); a single shared uid for sessions. Landlock is enabled and used only by the experimental `wsandbox`.
 15. No persistent/encrypted storage, signed updates, rollback, recovery.
 16. Kernel lacks cgroups, binderfs, overlayfs, FUSE, netfilter, TUN, DRM: blocks Android compat, per-app network, graphics. `tools/wrath test kconfig` lists these as GAPs (14 tracked; VMAP_STACK became a REQUIRE check in 1.3-dev, DEBUG_LIST was added as a target).
 17. A `sit0` tunnel device exists (default option); hidden in the privacy report only.

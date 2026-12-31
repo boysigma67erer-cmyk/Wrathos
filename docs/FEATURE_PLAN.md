@@ -28,11 +28,11 @@ Purpose: seasonal startup scene: the existing WRATH banner unchanged (first five
 
 **WrathGuard (integrity/behaviour watcher)** · Experimental · Purpose: re-run `secaudit` periodically and report drift (for example a sysctl changed in an `admin` session). · Dependencies: cron-like loop in the shell or a tiny C helper. · Security: a watcher in the same trust domain as root cannot defend against root; it is for detecting mistakes, not attackers. State this plainly. · Privacy: local logs in RAM only. · Risk: Medium (noise, false assurance). · Test: fixtures with injected drift. · Priority: Low.
 
-**Wrath Recovery** · Future architecture · A recovery shell in RAM-only is just the existing `admin` shell; real recovery needs persistent storage, signed images and a boot chain (verified boot). Not started; do not call the `admin` shell a recovery system.
+**Wrath Recovery** · Future architecture · A recovery shell in RAM-only is just the existing `admin` shell; real recovery needs persistent storage, signed images and a boot chain (verified boot). Not started; do not call the `admin` shell a recovery system. Design: `docs/design/RECOVERY.md`.
 
-**Wrath Sandbox** · Future architecture · Purpose: run an untrusted program with fewer rights. Needs Landlock and/or namespaces and seccomp helpers: `SECURITY_LANDLOCK` is a kernel gap, `USER_NS` is deliberately off. Experimental prototype possible with seccomp via a small C launcher after Landlock is enabled. Risk: High until tested; do not market it as isolation.
+**Wrath Sandbox (`wsandbox`)** · Experimental · *Prototype built:* Landlock + seccomp + rlimits, invoked by the user only. Limits and tests: `docs/design/SANDBOX.md`. Not isolation from same-user processes. Priority: harden before relying on it.
 
-**Wrath Package Manager (`wpm`)** · Future architecture (research doc first) · A RAM-only system has nothing to install onto; a package format needs persistent storage, signatures and a trust root (keys). Do not ship an installer that downloads unsigned code. The first useful step is a design document and a signature-verification prototype, not a downloader.
+**Wrath Package Manager (`wpm`)** · Future architecture (research doc first) · A RAM-only system has nothing to install onto; a package format needs persistent storage, signatures and a trust root (keys). Do not ship an installer that downloads unsigned code. The first useful step is a design document and a signature-verification prototype, not a downloader. Design: `docs/design/PACKAGE_MANAGER.md`.
 
 **Developer tools** · Stable candidate · `tools/wrath` already runs doctor/test/audit; planned: `wrath test tools` (the new fixture tests), a `wrath explain <check>` that prints the rationale of each `secaudit` check. Risk Low.
 
