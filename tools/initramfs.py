@@ -30,6 +30,8 @@ FIELDS = ("ino", "mode", "uid", "gid", "nlink", "mtime", "filesize",
 
 # Files that must be executable (the kernel/BusyBox exec them directly).
 MUST_EXEC = ("init", "bin/busybox", "bin/selftest", "bin/privacy", "bin/help", "etc/udhcpc.script")
+# Added in 1.3: not required (an archive built before 1.3 is still valid) but, when present, must be executable.
+OPTIONAL_EXEC = ("bin/secaudit", "bin/sysinfo", "bin/xmas")
 
 
 class Entry:
@@ -117,6 +119,10 @@ def lint(entries):
             res.append(("FAIL", "missing required file: %s" % n))
         elif not e.mode & 0o111:
             res.append(("FAIL", "%s is not executable (mode %o)" % (n, e.mode & 0o7777)))
+    for n in OPTIONAL_EXEC:
+        e = by.get(n)
+        if e is not None and not e.mode & 0o111:
+            res.append(("FAIL", "%s is present but not executable (mode %o)" % (n, e.mode & 0o7777)))
     for e in entries:
         m = e.mode & 0o7777
         if e.uid != 0 or e.gid != 0:
@@ -223,7 +229,7 @@ def cmd_repack(a):
     if a.fix_from_overlay:
         # Make every file that exists in the overlay directory executable iff its overlay source is
         # executable OR it is a known must-exec file: repairs archives/checkouts that lost mode bits.
-        for n in MUST_EXEC:
+        for n in MUST_EXEC + OPTIONAL_EXEC:
             if n in by and by[n].mode & 0o111 == 0 and kind(by[n]) == "file":
                 changes.append("chmod %s %o -> 755 (must be executable)" % (n, by[n].mode & 0o7777))
                 by[n].mode |= 0o111

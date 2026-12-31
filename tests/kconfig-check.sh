@@ -11,12 +11,15 @@ C=${1:-kernel.config}; fail=0
 has(){ grep -q "^CONFIG_$1=[ym]" "$C"; }
 
 for o in RANDOMIZE_BASE STRICT_KERNEL_RWX HARDENED_USERCOPY FORTIFY_SOURCE INIT_ON_ALLOC_DEFAULT_ON SECURITY_YAMA SECCOMP \
-         ARM64_PTR_AUTH ARM64_BTI SHMEM TMPFS PROC_SYSCTL STACKPROTECTOR STACKPROTECTOR_STRONG SYN_COOKIES RANDOMIZE_KSTACK_OFFSET; do
+         ARM64_PTR_AUTH ARM64_BTI SHMEM TMPFS PROC_SYSCTL STACKPROTECTOR STACKPROTECTOR_STRONG SYN_COOKIES RANDOMIZE_KSTACK_OFFSET \
+         VMAP_STACK SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED UNMAP_KERNEL_AT_EL0 RODATA_FULL_DEFAULT_ENABLED ARM64_SW_TTBR0_PAN ARM64_E0PD; do
   if has $o; then echo "PASS require-y $o"; else echo "FAIL require-y $o"; fail=1; fi; done
-for o in MODULES KALLSYMS DEVMEM MAGIC_SYSRQ DEBUG_FS PROC_KCORE BPF_SYSCALL USER_NS; do
+# SLUB_TINY removes freelist randomisation/hardening; SLAB_MERGE_DEFAULT would make slab_nomerge a launcher-only
+# protection; LEGACY_TIOCSTI lets a process inject keystrokes into another one's terminal (1.3 audit, KRN-1..3).
+for o in MODULES KALLSYMS DEVMEM MAGIC_SYSRQ DEBUG_FS PROC_KCORE BPF_SYSCALL USER_NS SLUB_TINY SLAB_MERGE_DEFAULT LEGACY_TIOCSTI; do
   if has $o; then echo "FAIL require-n $o"; fail=1; else echo "PASS require-n $o"; fi; done
 for o in SECURITY_SELINUX SECURITY_LANDLOCK DM_CRYPT DM_VERITY ANDROID_BINDER_IPC ANDROID_BINDERFS CGROUPS FUSE_FS OVERLAY_FS \
-         NETFILTER TUN DRM ARM64_MTE VMAP_STACK; do
+         NETFILTER TUN DRM ARM64_MTE DEBUG_LIST; do
   has $o && echo "PASS target $o" || echo "GAP  target $o (not enabled)"; done
 
 # ---- Hardening that silently does nothing -------------------------------------------------

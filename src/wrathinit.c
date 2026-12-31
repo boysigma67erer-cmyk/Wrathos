@@ -20,13 +20,14 @@
 #include <sys/reboot.h>
 #include <sys/random.h>
 #include <termios.h>
+#include <arpa/inet.h>
 
 /* Shutdown requests (BusyBox halt/poweroff/reboot send USR1/USR2/TERM to PID 1) and SIGCHLD are kept
    BLOCKED except inside sigsuspend()/ppoll(), which unblock them atomically. That closes the classic
    "check the flag, then go to sleep" race in which a signal arrives in between and is lost. */
 static volatile sig_atomic_t want = 0;
 static sigset_t wait_mask;               /* signal mask to sleep with (shutdown signals unblocked) */
-static char cmdline[1024];
+static char cmdline[2048];               /* arm64 COMMAND_LINE_SIZE: late arguments (admin, net=on) must not be cut off */
 
 static void wr(const char *p, const char *v){ int f=open(p,O_WRONLY); if(f>=0){ if(write(f,v,strlen(v))<0){} close(f);} }
 static int karg(const char *k, char *out, size_t n){
@@ -86,7 +87,12 @@ static void harden(void){
   conf_dir("/proc/sys/net/ipv4/conf",v4,sizeof v4/sizeof *v4);
   conf_dir("/proc/sys/net/ipv6/conf",v6,sizeof v6/sizeof *v6);
 }
-static int valid_dns(const char *s){ return s[0] && strspn(s,"0123456789abcdefABCDEF.:")==strlen(s); }
+/* A resolver must be a real, non-zero IPv4 or IPv6 address (strspn over hex digits accepted "dead", "...." and "999.1.1.1"). */
+static int valid_dns(const char *s){
+  unsigned char b[16]; int n=0;
+  if(inet_pton(AF_INET,s,b)==1) n=4; else if(inet_pton(AF_INET6,s,b)==1) n=16; else return 0;
+  for(int i=0;i<n;i++) if(b[i]) return 1;
+  return 0; }
 static void setup_net(void){
   char v[64]; if(!karg("net",v,sizeof v)||strcmp(v,"on")){ say("[net] OFF (default) - boot with net=on to enable\n"); return; }
   char r[16], mac[32];
@@ -179,7 +185,7 @@ int main(void){
   harden();
   char h[32],r[8]; if(randhex(r,3)){ say("[boot] WARNING: no randomness for a random hostname\n"); snprintf(r,sizeof r,"000000"); }
   snprintf(h,sizeof h,"wrath-%s",r); if(sethostname(h,strlen(h))){}
-  say("\n\x1b[1;36mWrathOS 1.2\x1b[0m  Linux + wrathinit  (privacy-first, RAM-only)\n");
+  say("\n\x1b[1;36mWrathOS 1.3-dev\x1b[0m  Linux + wrathinit  (privacy-first, RAM-only)\n");
   say("[boot] hostname "); say(h); say("\n"); setup_net();
   int admin=is_admin();
   say(admin?"[user] ADMIN mode (root shell)\n":"[user] unprivileged session, no_new_privs set. Type 'privacy' for report.\n\n");

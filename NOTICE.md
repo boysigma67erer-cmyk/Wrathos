@@ -4,7 +4,7 @@
 `SPDX-License-Identifier: GPL-2.0-or-later` — the full GPL v2 text is in [LICENSE](LICENSE).
 Covers: `src/` (wrathinit), `bare/` (experimental kernel), `tools/`, `tests/`, `build.sh`, `run.sh`, `run.bat`, `overlay/` (boot scripts), `kernel.config` and the documentation.
 Chosen because it matches the licenses of the Linux kernel and BusyBox that WrathOS ships with, while "or later" keeps the option of GPLv3 (needed to combine with Apache-2.0 code such as parts of AOSP). Changing it is a one-line decision for the project owner.
-**Copyright holder: "The WrathOS authors" is a placeholder; the owner must confirm who holds the copyright** (and consider that part of the code was written with AI assistance) before the first official release.
+**Copyright holder: "The WrathOS authors" is the chosen collective wording (`docs/DECISIONS.md`); the owner may replace it with a name, and should confirm the legal position** (part of the code was written with AI assistance) before the first official release.
 
 ## Bundled third-party software (inside `Image` and `initramfs.cpio.gz`)
 | Component | Version | License | Upstream |

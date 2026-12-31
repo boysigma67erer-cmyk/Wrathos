@@ -65,6 +65,11 @@ static void t_karg(void) {
   report("karg-empty-cmdline", !karg("net", v, sizeof v), "matched on empty cmdline");
   setcmd("dns=");
   report("karg-empty-value", karg("dns", v, sizeof v) && v[0] == 0, v);
+  /* The kernel hands init up to COMMAND_LINE_SIZE (2048 on arm64) bytes; a 1 KiB buffer silently dropped
+     "admin"/"net=on" placed late on a long command line. */
+  { static char big[1800]; memset(big, 'x', sizeof big - 1); big[sizeof big - 1] = 0;
+    memcpy(big + sizeof big - 1 - 7, " net=on", 7); setcmd(big);
+    report("karg-sees-late-arguments-on-a-long-command-line", sizeof cmdline >= 2048 && karg("net", v, sizeof v) && !strcmp(v, "on"), "argument past 1 KiB was lost"); }
   setcmd("x=abcdefghijklmnopqrstuvwxyz");
   char small[8]; report("karg-truncates-safely", karg("x", small, sizeof small) && strlen(small) == 7 && !strcmp(small, "abcdefg"), small);
 }
@@ -130,6 +135,22 @@ static void t_net(void) {
   setcmd("net=on dns=");
   reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
   report("net-empty-dns-keeps-default", !strcmp(v, "nameserver 9.9.9.9\n"), v);
+
+  /* A resolver that is not an IP address used to be written to resolv.conf and reported as "ON". */
+  { static const char *const bad[] = { "dead", "....", "1.2.3", "::::", "ffff.ffff", "999.999.999.999", "0.0.0.0", "::", "1.1.1.1.1", 0 };
+    int ok = 1; const char *why = "";
+    for (int i = 0; bad[i]; i++) {
+      char c[128]; snprintf(c, sizeof c, "net=on dns=%s", bad[i]); setcmd(c);
+      reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
+      if (strcmp(v, "nameserver 9.9.9.9\n")) { ok = 0; why = bad[i]; break; } }
+    report("net-invalid-dns-values-keep-default", ok, why); }
+  { static const char *const good[] = { "1.1.1.1", "9.9.9.9", "10.0.2.3", "2606:4700:4700::1111", "::1", 0 };
+    int ok = 1; const char *why = "";
+    for (int i = 0; good[i]; i++) {
+      char c[128], want[128]; snprintf(c, sizeof c, "net=on dns=%s", good[i]); setcmd(c); snprintf(want, sizeof want, "nameserver %s\n", good[i]);
+      reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
+      if (strcmp(v, want)) { ok = 0; why = good[i]; break; } }
+    report("net-valid-v4-and-v6-dns-accepted", ok, why); }
 
   setcmd("net=on");
   reset_env(); put("root/etc/udhcpc.script", "#!/bin/sh\n", 0644); capture(do_net, out, sizeof out);

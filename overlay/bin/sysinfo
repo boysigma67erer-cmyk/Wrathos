@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# sysinfo - hardware, memory, processes, storage and a short health verdict, read from /proc and /sys.
+# Test hooks (environment): WRATH_PROC (default /proc), WRATH_SYS (/sys).
+P=${WRATH_PROC:-/proc}; S=${WRATH_SYS:-/sys}
+kv(){ printf '%-10s: %s\n' "$1" "$2"; }
+echo "== WrathOS system information =="
+kv hostname "$(cat "$P/sys/kernel/hostname" 2>/dev/null)"
+kv kernel "$(cat "$P/sys/kernel/ostype" 2>/dev/null) $(cat "$P/sys/kernel/osrelease" 2>/dev/null) $(uname -m 2>/dev/null)"
+kv uptime "$(awk '{s=int($1); printf "%dd %02d:%02d:%02d", s/86400, (s%86400)/3600, (s%3600)/60, s%60}' "$P/uptime" 2>/dev/null)"
+kv load "$(cut -d' ' -f1-3 "$P/loadavg" 2>/dev/null)"
+cores=$(grep -c '^processor' "$P/cpuinfo" 2>/dev/null); cores=${cores:-0}
+kv cpu "$cores core(s) $(awk -F': *' '/^(model name|CPU part|Hardware)/{print $2; exit}' "$P/cpuinfo" 2>/dev/null)"
+mem=$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "%d %d", t/1024, a/1024}' "$P/meminfo" 2>/dev/null)
+mt=${mem% *}; ma=${mem#* }; kv memory "${mt:-?} MiB total, ${ma:-?} MiB available"
+kv processes "$(ls "$P" 2>/dev/null | grep -c '^[0-9][0-9]*$') visible to this user"
+b=""; for d in "$S"/block/*; do [ -e "$d" ] && b="$b ${d##*/}($(( $(cat "$d/size" 2>/dev/null || echo 0) / 2048 ))MiB)"; done
+b=${b# }; kv disks "${b:-none (RAM-only)}"
+n=""; for i in "$S"/class/net/*; do [ -e "$i" ] && n="$n ${i##*/}=$(cat "$i/operstate" 2>/dev/null)"; done
+n=${n# }; kv network "${n:-none}"
+echo "scratch file systems (tmpfs, in RAM):"
+awk '$3=="tmpfs"{print $2}' "$P/mounts" 2>/dev/null | while read -r m; do
+  df -k "$m" 2>/dev/null | awk -v m="$m" 'NR==2{printf "  %-10s %6d / %6d KiB used (%s)\n", m, $3, $2, $5}'; done
+# ---- health: derived verdict ----------------------------------------------------------------------
+h=""
+if [ -n "$mt" ] && [ "$mt" -gt 0 ] 2>/dev/null && [ "$(( ma * 100 / mt ))" -lt 10 ]; then h="$h low-memory(${ma}MiB-free)"; fi
+l1=$(cut -d' ' -f1 "$P/loadavg" 2>/dev/null | cut -d. -f1)
+if [ -n "$l1" ] && [ "$cores" -gt 0 ] 2>/dev/null && [ "$l1" -gt $((cores * 2)) ]; then h="$h high-load($l1)"; fi
+for m in /tmp /home/user /run /dev/shm; do
+  u=$(df -k "$m" 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}'); [ -n "$u" ] && [ "$u" -ge 90 ] 2>/dev/null && h="$h $m-${u}%-full"; done
+if [ -z "$h" ]; then kv health "OK (memory, load and scratch space are within limits)"; else kv health "WARN$h"; fi

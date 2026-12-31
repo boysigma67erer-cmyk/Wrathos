@@ -1,4 +1,6 @@
-# Known issues (WrathOS 1.2, updated 2026-12-13 after CI run 48962975203)
+# Known issues (WrathOS 1.2 + 1.3-dev, updated 2026-12-24)
+
+**1.3-dev:** the open findings are in `docs/AUDIT_1.3.md` (OPN-01..10). The kernel changes of 1.3-dev and the new in-guest tools have not yet been run in a booted guest; read CI before relying on them. The list below is the 1.2 list, still valid unless the audit ledger says otherwise.
 
 ## The committed binaries are older than the source (action: take the CI-built ones)
 1. **`init` inside the committed `initramfs.cpio.gz` is the pre-1.2 `wrathinit`.** It still has the bugs fixed in source: `admin=0` grants root; Ctrl-C ignored; lost shutdown signal/zombies at the power menu; empty `nameserver` for `dns=`; DHCP failure reported as "ON". Only `etc/udhcpc.script` (mode) was fixed in that archive. CI rebuilds a correct archive on every run (workflow artifact `wrathos-build`).
@@ -24,7 +26,7 @@
 13. `admin` boot arg = root shell (fail-closed parsing: only bare `admin` or `admin=1|on|yes|true`); no verified boot, so whoever controls the command line controls the guest.
 14. No MAC (SELinux/Landlock); a single shared uid for sessions.
 15. No persistent/encrypted storage, signed updates, rollback, recovery.
-16. Kernel lacks cgroups, binderfs, overlayfs, FUSE, netfilter, TUN, DRM: blocks Android compat, per-app network, graphics. `tools/wrath test kconfig` lists these as GAPs (14 tracked, including VMAP_STACK).
+16. Kernel lacks cgroups, binderfs, overlayfs, FUSE, netfilter, TUN, DRM: blocks Android compat, per-app network, graphics. `tools/wrath test kconfig` lists these as GAPs (14 tracked; VMAP_STACK became a REQUIRE check in 1.3-dev, DEBUG_LIST was added as a target).
 17. A `sit0` tunnel device exists (default option); hidden in the privacy report only.
 18. wrathinit sets `icmp_echo_ignore_all=1` (deliberate; breaks ping to the guest).
 19. With no entropy source, `--net` refuses to enable networking ("staying OFFLINE") instead of using a predictable MAC; hostname falls back to `wrath-000000` with a warning.

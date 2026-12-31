@@ -14,9 +14,10 @@ set "X="
 if "%~1"=="" goto go
 if "%~1"=="--net" goto opt_net
 if "%~1"=="--admin" goto opt_admin
+if "%~1"=="--christmas" goto opt_christmas
 if "%~1"=="--bare" goto opt_bare
 echo unknown option: %~1
-echo usage: run.bat [--net] [--admin] [--bare]
+echo usage: run.bat [--net] [--admin] [--christmas] [--bare]
 exit /b 2
 :opt_net
 set "NIC=-nic user"
@@ -25,6 +26,10 @@ shift
 goto args
 :opt_admin
 set "X=%X% admin"
+shift
+goto args
+:opt_christmas
+set "X=%X% theme=christmas"
 shift
 goto args
 :opt_bare
