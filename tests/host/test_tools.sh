@@ -153,7 +153,7 @@ echo "$PV" | grep -q 'NOT the random wrath-xxxxxx' && echo "$PV" | grep -q 'root
 
 # --- help names only commands that exist (selftest repeats this in the real image)
 missing=""; for c in $(sh "$here/overlay/bin/help" | sed -n 's/^  \([a-z][a-z]*\) .*/\1/p'); do
-  [ -f "$here/overlay/bin/$c" ] || { [ "$c" = theme ] && grep -q '^theme()' "$here/overlay/etc/wrath-theme.sh"; } || missing="$missing $c"; done
+  [ -f "$here/overlay/bin/$c" ] || [ -f "$here/src/$c.c" ] || { [ "$c" = theme ] && grep -q '^theme()' "$here/overlay/etc/wrath-theme.sh"; } || missing="$missing $c"; done
 [ -z "$missing" ] && ok "help: every listed WrathOS command exists" || bad "help: lists commands that do not exist:$missing"
 
 # --- Christmas Edition: banner exact, plain when piped, theme is opt-in and reversible, nothing else changes

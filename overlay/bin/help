@@ -6,6 +6,7 @@ WrathOS commands
   privacy   what this boot protects: user, hostname, storage, network, hardening
   secaudit  security audit of the running system (exit status 1 if a protection is missing)
   sysinfo   hardware, memory, processes, storage and a health verdict
+  wsandbox  EXPERIMENTAL: run a program with fewer rights: wsandbox [--ro DIR] [--rw DIR] PROGRAM
   netdiag   network state; sends nothing unless you run: netdiag lookup <name>
   selftest  the built-in security self-test
   theme     terminal theme: theme [status|standard|christmas]  (presentation only)
