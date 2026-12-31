@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# netdiag: the network state of this boot, read from the system. Read-only.
+# It sends NOTHING unless asked: 'netdiag lookup <name>' sends one DNS query to the configured resolver.
+# WRATH_PROC / WRATH_SYS / WRATH_FSROOT exist only so the host tests can point it at fixture trees.
+P=${WRATH_PROC:-/proc}; S=${WRATH_SYS:-/sys}; R=${WRATH_FSROOT:-}
+usage() { echo "usage: netdiag [lookup <name>]" >&2; exit 2; }
+kv() { printf '%-10s: %s\n' "$1" "$2"; }
+case ${1:-} in
+  '') [ $# = 0 ] || usage ;;
+  lookup) [ $# = 2 ] || usage; case $2 in ''|-*|*[!A-Za-z0-9.-]*) usage ;; esac ;;
+  *) usage ;;
+esac
+nics=""; for i in "$S"/class/net/*; do [ -e "$i" ] || continue; n=${i##*/}; case $n in lo|sit0) continue ;; esac; nics="$nics $n"; done
+ns=$(awk '$1=="nameserver"{printf "%s%s", s, $2; s=" "}' "$R/etc/resolv.conf" 2>/dev/null)
+gwhex=$(awk '$2=="00000000" && $8=="00000000" {print $1" "$3; exit}' "$P/net/route" 2>/dev/null)
+gw=""; if [ -n "$gwhex" ]; then h=${gwhex#* }   # /proc/net/route stores the address byte-reversed, in hex
+  gw=$(printf '%d.%d.%d.%d' "0x$(echo "$h" | cut -c7-8)" "0x$(echo "$h" | cut -c5-6)" "0x$(echo "$h" | cut -c3-4)" "0x$(echo "$h" | cut -c1-2)")
+  gw="$gw dev ${gwhex%% *}"; fi
+
+if [ "${1:-}" = lookup ]; then
+  if [ -z "$nics" ] || [ -z "$ns" ]; then echo "netdiag: no network or no resolver: nothing was sent" >&2; exit 1; fi
+  echo "sending one DNS query for $2 to $ns (clear text)"
+  exec nslookup "$2"
+fi
+
+v4=""
+echo "interfaces:"
+if [ -z "$nics" ]; then echo "  none (offline)"; fi
+for n in $nics; do
+  echo "  $n state=$(cat "$S/class/net/$n/operstate" 2>/dev/null) mac=$(cat "$S/class/net/$n/address" 2>/dev/null)"
+  a=$(ip -o addr show dev "$n" 2>/dev/null | awk '$3=="inet" || $3=="inet6" {print "    " $3 " " $4}')
+  if [ -n "$a" ]; then echo "$a"; fi
+  if echo "$a" | grep -q '^    inet '; then v4=yes; fi
+done
+kv route "${gw:+default via }${gw:-no default route}"
+if [ -n "$ns" ]; then kv resolver "$ns (clear text, UDP/53)"; else kv resolver "none configured"; fi
+E="$R/run/udhcpc.events"
+if [ ! -e "$E" ]; then kv dhcp "no events"; elif [ -r "$E" ]; then kv dhcp "$(tail -n 1 "$E")"; else kv dhcp "log readable in an admin session only"; fi
+
+if [ -z "$nics" ]; then kv verdict "OFFLINE (no network interface; boot with net=on to use the network)"
+elif [ -z "$v4" ]; then kv verdict "NO-ADDRESS (no IPv4 address: DHCP did not give a lease)"; exit 1
+elif [ -z "$gw" ]; then kv verdict "NO-ROUTE (address but no default route)"; exit 1
+elif [ -z "$ns" ]; then kv verdict "CONFIGURED without a resolver (names will not resolve)"
+else kv verdict "CONFIGURED (address, route, resolver); reachability not tested"; fi
+exit 0

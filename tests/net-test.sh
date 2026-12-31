@@ -24,6 +24,10 @@ wf '10\.0\.2\.15/24'          15 && ok eth0-has-dhcp-address  || die "eth0 has n
 wf '^default via 10\.0\.2\.2' 15 && ok default-route          || die "no default route via 10.0.2.2"
 wf '^nameserver 9\.9\.9\.9$'  15 && ok dns-configured         || die "resolv.conf lacks the default nameserver"
 wf '^[0-9a-f][26ae](:[0-9a-f]{2}){5}$' 15 && ok mac-locally-administered-unicast || die "eth0 MAC is not a locally administered unicast address"
+printf 'ip -6 -o addr show dev eth0; netdiag\n' >&3
+wf 'inet6 fe80:'              15 && ok ipv6-link-local-kept-after-dhcp || die "eth0 lost its IPv6 link-local address"
+wf '^route +: default via 10\.0\.2\.2 dev eth0' 15 && ok netdiag-route || die "netdiag did not show the default route"
+wf '^verdict +: CONFIGURED \(' 15                 && ok netdiag-configured || die "netdiag verdict is not CONFIGURED"
 printf 'pidof udhcpc; kill -USR1 $(cat /run/udhcpc.pid); sleep 3; cat /run/udhcpc.events; ip -4 -o addr show eth0\n' >&3
 wf '^[0-9]+$' 15                                 && ok dhcp-client-keeps-running || die "udhcpc is not running after the first lease (no renewal possible)"
 wf '^[0-9]+ bound 10\.0\.2\.15/24 via 10\.0\.2\.2' 15 && ok dhcp-bound-event    || die "script saw no 'bound' event"
@@ -32,4 +36,12 @@ printf 'exit\n' >&3;  wf 'power off' 20 || die "no power menu"
 printf 'p' >&3;       wf 'Shutting down' 20 || die "no shutdown message"
 for ((i=0;i<60*S;i++)); do kill -0 $QP 2>/dev/null || break; sleep 0.5; done
 kill -0 $QP 2>/dev/null && die "QEMU did not power off"
-cleanup; echo "NET-TEST PASS ($pass checks)"
+cleanup
+# second boot: dns=off must leave the guest with an address and NO resolver
+LOG=$(mktemp); F=$(mktemp -u); mkfifo "$F"; WRATH_APPEND="dns=off" sh ./run.sh --net < "$F" > "$LOG" 2>&1 & QP=$!; exec 3>"$F"
+wf '(user|root)@wrath-' 120 || die "dns=off: no shell prompt"
+lines | grep -aq 'DNS off' && ok dns-off-reported || die "init did not report 'DNS off'"
+printf 'netdiag; grep -c ^nameserver /etc/resolv.conf\n' >&3
+wf '^verdict +: CONFIGURED without a resolver' 20 && ok dns-off-no-resolver || die "dns=off still has a resolver, or no address"
+wf '^0$' 15 && ok dns-off-resolv-conf-empty || die "resolv.conf has a nameserver line with dns=off"
+kill $QP 2>/dev/null; exec 3>&-; cleanup; echo "NET-TEST PASS ($pass checks)"

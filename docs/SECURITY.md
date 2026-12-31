@@ -2,6 +2,9 @@
 
 No independent audit or certification exists. Nothing here is a claim that the system is secure; it lists what is implemented, how it was checked, and what is missing.
 
+## Reporting a vulnerability
+Use GitHub **private vulnerability reporting**: the repository's Security tab, "Report a vulnerability". Please do not open a public issue for a security problem. This is an experimental project: there is no response-time promise.
+
 ## Protected assets
 Data in guest RAM; network identity (MAC/hostname/DNS); integrity of the boot chain (not yet protected).
 ## Attackers considered

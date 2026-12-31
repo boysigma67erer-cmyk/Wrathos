@@ -25,14 +25,16 @@ Status words: **FIXED** (verified by a named test), **FIXED, UNTESTED (CI)** (ch
 
 
 
+| AUD-08 | Medium (privacy) | `src/wrathinit.c` `setup_net` | `dns=off` or a mistyped `dns=` silently fell back to 9.9.9.9. | Every looked-up name went to a third party the user had tried not to use. | `dns=off` and a non-empty invalid `dns=` configure no resolver; no `dns=` (or an empty one) keeps the default. **Behaviour change.** | unit test `net-dns-off-or-invalid-configures-no-resolver` (failed on the old source); `net-test.sh` second boot. |
+
 ## Open (confirmed in the code unless stated; not fixed in milestone 1)
 
 | ID | Sev. | Where | Observation | Next step |
 |---|---|---|---|---|
-| OPN-01 | Low–Med | `kernel.config` | **Confirmed by CI:** `DEBUG_LIST` is NOT enabled in the resolved config (`GAP target DEBUG_LIST`), although `BUG_ON_DATA_CORRUPTION=y`: linked-list corruption is therefore not checked. Also still on: `LEGACY_PTYS`, `SWAP`, `NAMESPACES`, `IPV6`. | Milestone 2: enable `DEBUG_LIST` (needs `DEBUG_KERNEL` or a Kconfig dependency check; verify in the resolved config), then decide on the others one at a time. |
-| OPN-02 | Low | `overlay/etc/udhcpc.script` | `ip addr flush dev` on a new lease also flushes the IPv6 link-local address (not reproduced; no QEMU here). | Milestone 2 (networking): prefer `ip -4 addr flush`. |
+| OPN-01 | Info | `kernel.config` | **Retracted (milestone 2).** Milestone 1 said linked-list corruption was not checked because `DEBUG_LIST` is off. That was wrong: since Linux 6.6 the checks come from `CONFIG_LIST_HARDENED`, which `BUG_ON_DATA_CORRUPTION` selects and which was already `=y`. `DEBUG_LIST` only adds extended debugging checks and stays off. `kconfig-check` now REQUIRES `LIST_HARDENED` and `BUG_ON_DATA_CORRUPTION`. | `LEGACY_PTYS`, `SWAP`, `NAMESPACES`, `IPV6` remain on; decide one at a time. |
+| OPN-02 | Low | `overlay/etc/udhcpc.script` | **Fixed (milestone 2):** `ip addr flush` also removed the IPv6 link-local address; the script now flushes IPv4 only. eth0 therefore keeps a link-local address (derived from the random MAC; nothing listens on it). | `test_tools.sh` (stub `ip`), `net-test.sh` in CI. |
 | OPN-03 | Info | `src/wrathinit.c` | Default resolver 9.9.9.9 over clear-text UDP/53; DNS from DHCP is ignored on purpose. Third-party visibility of every name. | Documented in `PRIVACY.md`; `secaudit` prints an INFO line. Private DNS (DoT) is a research item. |
-| OPN-04 | Low | `src/wrathinit.c` | If the console reaches EOF, the shell respawn loop runs once per second forever (no back-off). | Milestone 2. |
+| OPN-04 | Low | `src/wrathinit.c` | **Fixed (milestone 2):** a console at EOF respawned a shell every second. The wait now doubles up to 32 s, is interrupted by shutdown signals and resets on a key press. | unit test `menu-eof-backs-off` (failed on the old source). |
 | OPN-05 | Low | system | No `RLIMIT_NPROC`, no cgroups: a fork bomb can exhaust RAM (tmpfs sizes are capped). | Needs cgroups (kernel gap) or per-session rlimits in `wrathinit`. |
 | OPN-06 | Info | `.github/workflows` | Third-party actions are pinned by major tag, not by commit SHA; permissions are read-only except `release.yml`. | Pin by SHA (needs the real SHAs, which need network access to verify). |
 | OPN-07 | Design | boot | The kernel command line is the trust root: unrecognised `X=Y` arguments become init environment; `admin` = root shell; no verified boot. | Documented. Fix = verified boot (future architecture). |

@@ -20,9 +20,9 @@ Purpose: seasonal startup scene: the existing WRATH banner unchanged (first five
 
 ## Proposed next
 
-**Network diagnostics (`netdiag`)** · Stable candidate · Purpose: show address, route, DNS, MAC, DHCP events (`/run/udhcpc.events`) and test name resolution. · Dependencies: `ip`, `nslookup`, needs `net=on`. · Security: read-only; sends one DNS query to the configured resolver. · Privacy: the query is visible to the resolver (state it). · Risk: Low. · Test: host fixtures + `net-test.sh`. · Priority: High (milestone 2).
+**Network diagnostics (`netdiag`)** · Stable candidate · *Done in milestone 2.* Shows interfaces, addresses, route, resolver, last DHCP event and a verdict; sends nothing unless `netdiag lookup <name>`. · Risk: Low. · Test: fixtures in `test_tools.sh`, `net-test.sh`.
 
-**DNS modes (`dns=`: default, custom, `dns=off`)** · Experimental · Purpose: let the user choose no resolver at all. · Architecture: small change in wrathinit. · Privacy: improves it. · Risk: Low-Medium (a bug could break name resolution). · Test: unit tests, `net-test`. · Priority: Medium. **Private DNS (DoT/DoH)** · Future architecture: needs a TLS client in the image (a new dependency and attack surface) — research first.
+**DNS modes (`dns=`: default, custom, `dns=off`)** · Stable · *Done in milestone 2.* **Private DNS (DoT/DoH)** · Future architecture: needs a TLS client in the image (a new dependency and attack surface) — research first.
 
 **Network kill switch / firewall rules** · Future architecture · needs netfilter (kernel gap, `GAP target NETFILTER`); until then "offline by default" is the only network control.
 
@@ -53,4 +53,4 @@ Purpose: seasonal startup scene: the existing WRATH banner unchanged (first five
 **1.3 (this branch, PR #1):** audit fixes, kernel allocator/stack hardening, Security Center + system monitor + honest privacy report, opt-in Christmas Edition, tests wired into CI. CI is green; waiting for the owner's review. Next in 1.3: `DEBUG_LIST` (OPN-01).
 **1.4:** networking and privacy (`netdiag`, DNS modes, IPv6 link-local flush fix, console-EOF back-off), recovery/sandbox/package-manager design documents, Landlock/netfilter/cgroups enabled in the lab one option at a time, `wrath explain`, WrathGuard prototype, multi-arch build groundwork (x86_64 first).
 **1.5:** encrypted persistent storage in QEMU, signed-image prototype, first Cuttlefish/AOSP evidence if the owner confirms AOSP-first and provides a build host.
-Owner decisions: settled or deferred in `docs/DECISIONS.md` (still needing the owner: enable private vulnerability reporting, approve CI binary publishing, merge PR #1).
+Owner decisions: settled or deferred in `docs/DECISIONS.md` (still needing the owner: approve CI binary publishing and each pull request merge).

@@ -136,14 +136,6 @@ static void t_net(void) {
   reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
   report("net-empty-dns-keeps-default", !strcmp(v, "nameserver 9.9.9.9\n"), v);
 
-  /* A resolver that is not an IP address used to be written to resolv.conf and reported as "ON". */
-  { static const char *const bad[] = { "dead", "....", "1.2.3", "::::", "ffff.ffff", "999.999.999.999", "0.0.0.0", "::", "1.1.1.1.1", 0 };
-    int ok = 1; const char *why = "";
-    for (int i = 0; bad[i]; i++) {
-      char c[128]; snprintf(c, sizeof c, "net=on dns=%s", bad[i]); setcmd(c);
-      reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
-      if (strcmp(v, "nameserver 9.9.9.9\n")) { ok = 0; why = bad[i]; break; } }
-    report("net-invalid-dns-values-keep-default", ok, why); }
   { static const char *const good[] = { "1.1.1.1", "9.9.9.9", "10.0.2.3", "2606:4700:4700::1111", "::1", 0 };
     int ok = 1; const char *why = "";
     for (int i = 0; good[i]; i++) {
@@ -167,6 +159,24 @@ static void t_net(void) {
   report("net-refuses-predictable-mac-without-entropy", strstr(out, "ON") == 0, out);
 }
 
+static void t_dns_off_and_eof(void) {
+  char out[1024], v[256];
+  static const char *const none[] = { "off", "dead", "....", "1.2.3", "::::", "ffff.ffff", "999.999.999.999", "1.1.1.1.1", "0.0.0.0", "::", 0 };
+  int ok = 1; const char *why = "";
+  for (int i = 0; none[i]; i++) {
+    char c[128]; snprintf(c, sizeof c, "net=on dns=%s", none[i]); setcmd(c);
+    reset_env(); put("root/etc/resolv.conf", "nameserver 9.9.9.9\n", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
+    if (strstr(v, "nameserver") || !strstr(out, "DNS off")) { ok = 0; why = none[i]; break; } }
+  report("net-dns-off-or-invalid-configures-no-resolver", ok, why);
+  setcmd("net=on"); reset_env(); put("root/etc/resolv.conf", "", 0644); capture(do_net, out, sizeof out); slurp("root/etc/resolv.conf", v, sizeof v);
+  report("net-without-dns-argument-uses-the-default", !strcmp(v, "nameserver 9.9.9.9\n"), v);
+  /* a console at EOF must be retried more and more slowly */
+  int saved = dup(0), nul = open("/dev/null", O_RDONLY); dup2(nul, 0); close(nul);
+  time_t t0 = time(0); int k1 = menu_key(), k2 = menu_key(); time_t dt = time(0) - t0;
+  dup2(saved, 0); close(saved);
+  report("menu-eof-backs-off", k1 == 0 && k2 == 0 && eof_wait == 4 && dt >= 2, "delay did not grow");
+}
+
 static void t_rand(void) {
   char o[32];
   reset_env(); randhex(o, 6);
@@ -185,7 +195,7 @@ int main(int argc, char **argv) {
   if (argc < 2) { fputs("usage: unit_wrathinit <scratch-dir>\n", stderr); return 2; }
   snprintf(tmp, sizeof tmp, "%s", argv[1]); mkdir(tmp, 0755);
   reset_env();
-  t_karg(); t_harden(); t_net(); t_rand();
+  t_karg(); t_harden(); t_net(); t_dns_off_and_eof(); t_rand();
   printf("UNIT DONE pass=%d fail=%d\n", pass, fail);
   return fail ? 1 : 0;
 }
