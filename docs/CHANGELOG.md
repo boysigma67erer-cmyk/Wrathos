@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3-dev (branch `dev/1.3-m2`, milestone 2): networking and privacy
+- `dns=off` (new); a non-empty invalid `dns=` now configures no resolver instead of 9.9.9.9 (behaviour change, AUD-08).
+- `netdiag`: read-only network state and verdict; queries only with `netdiag lookup <name>`.
+- DHCP script flushes IPv4 only (IPv6 link-local survives); console EOF backs off instead of respawning every second.
+- Correction: `DEBUG_LIST` finding retracted (`LIST_HARDENED` already provides the checks; now a REQUIRE check).
+
 ## 1.3-dev (2026-12-24, branch `dev/1.3-m1`, milestone 1) — audit fixes, Security Center, Christmas Edition
 Audit ledger with evidence per finding: `docs/AUDIT_1.3.md`. Plan: `docs/FEATURE_PLAN.md`.
 - Fixed (each with a test that failed before): `run.sh` let `$TERM` inject kernel arguments such as `admin`; `valid_dns` accepted garbage; `cmdline` buffer 1024 cut late arguments; wrath-core `w_split` merged tokens; version strings disagreed (`VERSION` file + test).

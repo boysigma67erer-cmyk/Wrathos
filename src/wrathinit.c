@@ -101,16 +101,21 @@ static void setup_net(void){
   snprintf(mac,sizeof mac,"%02x:%c%c:%c%c:%c%c:%c%c:%c%c",b0,r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11]);
   char c[160]; snprintf(c,sizeof c,"ip link set eth0 address %s && ip link set eth0 up && ip link set lo up",mac);
   if(system(c)){ say("[net] no eth0\n"); return; }
+  /* dns=off, or a non-empty dns= that is not an address, means NO resolver. Falling back to the default would send every
+     looked-up name to a third party the user was trying not to use. Without any dns= the default applies. */
   char dns[64]="9.9.9.9", dv[64];
-  if(karg("dns",dv,sizeof dv)){ if(valid_dns(dv)) snprintf(dns,sizeof dns,"%s",dv); else say("[net] ignoring empty/invalid dns= (using 9.9.9.9)\n"); }
-  FILE *f=fopen("/etc/resolv.conf","w"); if(f){ fprintf(f,"nameserver %s\n",dns); fclose(f); }
+  if(karg("dns",dv,sizeof dv)){
+    if(!dv[0]) say("[net] empty dns= (using 9.9.9.9)\n");              /* no choice expressed: the default stands */
+    else if(valid_dns(dv)) snprintf(dns,sizeof dns,"%s",dv);
+    else { dns[0]=0; if(strcmp(dv,"off")) say("[net] invalid dns=: NO resolver configured (give an address, or remove dns=)\n"); } }
+  FILE *f=fopen("/etc/resolv.conf","w"); if(f){ if(dns[0]) fprintf(f,"nameserver %s\n",dns); else fputs("# no resolver (dns=off or invalid dns=)\n",f); fclose(f); }
   /* No -q: after the first lease udhcpc daemonizes and keeps renewing it (-q would exit and let the lease lapse).
      -n: still fail fast if there is no answer, so the message below is truthful.
      udhcpc exec()s the script itself; archives and Android storage drop mode bits, so do not trust them */
   if(access("/etc/udhcpc.script",X_OK)) chmod("/etc/udhcpc.script",0755);
   if(system("udhcpc -i eth0 -n -p /run/udhcpc.pid -s /etc/udhcpc.script >/dev/null 2>&1")){
     say("[net] DHCP FAILED: eth0 is up (random MAC "); say(mac); say(") but has NO address or route\n"); return; }
-  say("[net] ON, random MAC "); say(mac); say(", DNS "); say(dns); say("\n");
+  say("[net] ON, random MAC "); say(mac); say(", DNS "); say(dns[0]?dns:"off"); say("\n");
 }
 static void down(unsigned cmd){
   reopen_console(); say("\nShutting down. RAM-only system: nothing was written to disk.\n");
@@ -147,6 +152,7 @@ static void session(int admin){
   char *env[]={ "PATH=/bin:/sbin:/usr/bin:/usr/sbin", admin?"HOME=/root":"HOME=/home/user", admin?"USER=root":"USER=user", tb, "LANG=C", 0 };
   if(chdir(admin?"/root":"/home/user")){} char *av[]={ "-sh", 0 }; execve("/bin/sh",av,env); _exit(127);
 }
+static unsigned eof_wait=1;               /* seconds to wait after a console EOF: doubles up to 32 */
 /* Wait for a key at the power menu. Returns the key, or 0 on a shutdown request / EOF. Shutdown signals are
    only delivered inside ppoll(), atomically, so one arriving while the menu is up is never swallowed. */
 static int menu_key(void){
@@ -158,9 +164,12 @@ static int menu_key(void){
     int r=ppoll(&pfd,1,0,&wait_mask);
     if(r<0){ if(errno==EINTR) continue; break; }
     if(r>0){ char ch; ssize_t k=read(0,&ch,1);
-      if(k==1){ c=(unsigned char)ch; break; }
+      if(k==1){ c=(unsigned char)ch; eof_wait=1; break; }
       if(k<0&&errno==EINTR) continue;
-      sleep(1); break; }                                       /* EOF/error on the console: do not spin */
+      /* EOF/error on the console: back off instead of respawning a shell every second. ppoll, not sleep,
+         so that a shutdown request still arrives at once. */
+      struct timespec ts={eof_wait,0}; ppoll(0,0,&ts,&wait_mask); if(eof_wait<32) eof_wait*=2;
+      break; }
   }
   if(tt) tcsetattr(0,TCSANOW,&o);
   return c;

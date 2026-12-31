@@ -2,17 +2,18 @@
 # udhcpc hook: udhcpc runs "udhcpc.script <event>" with the lease in $interface $ip $mask $router $lease.
 # wrathinit starts udhcpc as a daemon, so this runs again on every renewal; it must be idempotent
 # (no flush while the address is unchanged, or every renewal would drop connections).
+# Only IPv4 is flushed: this script configures IPv4 and must not remove addresses it did not add (IPv6 link-local).
 # DNS from DHCP is deliberately ignored: wrathinit owns /etc/resolv.conf (no DHCP-supplied resolver).
 log() { echo "$(date +%s 2>/dev/null) $1 ${ip:+$ip/${mask:-24}} ${router:+via ${router%% *}} ${lease:+lease=$lease}" >> /run/udhcpc.events 2>/dev/null; }
 case "$1" in
   bound|renew)
     want="$ip/${mask:-24}"
     if ! ip -4 -o addr show dev "$interface" 2>/dev/null | grep -q "inet $want "; then
-      ip addr flush dev "$interface"; ip addr add "$want" dev "$interface"
+      ip -4 addr flush dev "$interface"; ip addr add "$want" dev "$interface"
     fi
     [ -n "$router" ] && ip route replace default via "${router%% *}" dev "$interface"
     log "$1" ;;
-  deconfig) ip addr flush dev "$interface" 2>/dev/null; log deconfig ;;   # no lease (start, or it expired)
+  deconfig) ip -4 addr flush dev "$interface" 2>/dev/null; log deconfig ;;   # no lease (start, or it expired)
   leasefail|nak) log "$1" ;;
 esac
 exit 0

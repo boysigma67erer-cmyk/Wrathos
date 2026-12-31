@@ -12,6 +12,8 @@ Scripts are started with `sh`/`bash` explicitly so a checkout without exec bits 
 ## New in 1.3-dev (branch `dev/1.3-m1`, pull request #1; CI green, see `docs/STATUS.md`)
 In the guest: `secaudit` (checks the running system against the hardening, with a fix hint per failure), `sysinfo` (hardware, memory, load, health), `privacy` (derived, not asserted), `help`, `theme`. **Christmas Edition** (opt-in, presentation only): `sh run.sh --christmas` or `theme christmas` shows the unchanged WRATH banner, an original Santa-hat mascot, a greeting and light snowfall; `theme standard` goes back. Kernel hardening: heap freelist randomisation/hardening, virtually mapped stacks, KPTI, SW PAN, E0PD (present in the CI-built kernel; see `docs/AUDIT_1.3.md`). Also: a launcher bug that let `TERM` inject boot arguments, DNS/command-line/`w_split` fixes. Plan and classification: `docs/FEATURE_PLAN.md`; other architectures: `docs/MULTIARCH.md` (research only).
 
+**Milestone 2 (networking and privacy):** `netdiag`; boot with `dns=off` for no resolver (`WRATH_APPEND="dns=off" sh run.sh --net`); a mistyped `dns=` no longer falls back to a public resolver.
+
 ## WrathOS Obsidian (Android-compatible, multi-device direction: planning only)
 No Android image exists yet. What builds today and what cannot: `WRATHOS_BUILD_READINESS.md`. Feasibility, architecture proposal and device-support strategy: `docs/platform/`. Device registry and the evidence rule for "supported": `devices/`, `docs/DEVICE_COMPATIBILITY.md`.
 

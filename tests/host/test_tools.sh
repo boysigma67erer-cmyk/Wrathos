@@ -110,6 +110,34 @@ echo "0.10 0.20 0.30 1/50 99" > $s/loadavg; echo "9.00 5.00 3.00 1/50 99" > $s/l
 SI=$(WRATH_PROC=$s WRATH_SYS=$T/si/sys sh "$here/overlay/bin/sysinfo" 2>&1)
 echo "$SI" | grep -q '^health  *: WARN high-load' && ok "sysinfo: load above 2 per core turns health to WARN" || bad "sysinfo: high load not flagged" "$SI"
 
+# --- netdiag: verdicts from fixtures; a stub ip and nslookup show what it runs
+mkdir -p "$T/nd/proc/net" "$T/nd/sys/class/net/lo" "$T/nd/fs/etc" "$T/nd/fs/run" "$T/nd/bin"
+printf '#!/bin/sh\ncat "%s/nd/addrs"\n' "$T" > "$T/nd/bin/ip"; printf '#!/bin/sh\necho "$*" >> "%s/nd/sent"\n' "$T" > "$T/nd/bin/nslookup"; chmod +x "$T/nd/bin/"*
+: > "$T/nd/addrs"; echo "Iface Destination Gateway Flags RefCnt Use Metric Mask" > "$T/nd/proc/net/route"; echo "nameserver 9.9.9.9" > "$T/nd/fs/etc/resolv.conf"
+nd() { OUT=$(PATH="$T/nd/bin:$PATH" WRATH_PROC="$T/nd/proc" WRATH_SYS="$T/nd/sys" WRATH_FSROOT="$T/nd/fs" sh "$here/overlay/bin/netdiag" "$@" 2>&1); RC=$?; }
+want() { if echo "$OUT" | grep -qE -- "$2" && [ "$RC" = "$3" ]; then ok "$1"; else bad "$1 (wanted /$2/ and exit $3, got $RC)" "$OUT"; fi; }
+nd;                      want "netdiag: no interface is OFFLINE"                    '^verdict +: OFFLINE' 0
+nd lookup example.com;   want "netdiag: lookup while offline sends nothing"          'nothing was sent' 1
+mkdir -p "$T/nd/sys/class/net/eth0"; echo up > "$T/nd/sys/class/net/eth0/operstate"; echo 3a:00:00:00:00:01 > "$T/nd/sys/class/net/eth0/address"
+echo "2: eth0    inet6 fe80::1/64 scope link" > "$T/nd/addrs"
+nd;                      want "netdiag: an interface with only IPv6 link-local is NO-ADDRESS" '^verdict +: NO-ADDRESS' 1
+echo "2: eth0    inet 10.0.2.15/24 brd 10.0.2.255 scope global eth0" >> "$T/nd/addrs"
+nd;                      want "netdiag: address without default route is NO-ROUTE"   '^verdict +: NO-ROUTE' 1
+printf 'eth0\t00000000\t0202000A\t0003\t0\t0\t0\t00000000\n' >> "$T/nd/proc/net/route"
+nd;                      want "netdiag: the gateway is decoded from /proc/net/route" '^route +: default via 10\.0\.2\.2 dev eth0' 0
+want "netdiag: shows both address families"       'inet6 fe80::1/64' 0
+want "netdiag: a complete setup is CONFIGURED, not claimed reachable" '^verdict +: CONFIGURED .*reachability not tested' 0
+[ ! -e "$T/nd/sent" ] && ok "netdiag: no query was sent by any status run" || bad "netdiag: something was looked up without being asked" "$(cat "$T/nd/sent")"
+nd lookup example.com;   want "netdiag: lookup announces the query and the resolver" 'sending one DNS query for example.com to 9\.9\.9\.9' 0
+[ "$(cat "$T/nd/sent" 2>/dev/null)" = example.com ] && ok "netdiag: lookup runs exactly one query" || bad "netdiag: wrong query" "$(cat "$T/nd/sent" 2>/dev/null)"
+for badname in '-server' 'a b' 'x;reboot' ''; do nd lookup "$badname"; want "netdiag: refuses the name '$badname'" '^usage: netdiag' 2; done
+: > "$T/nd/fs/etc/resolv.conf"; nd; want "netdiag: no resolver is reported" '^verdict +: CONFIGURED without a resolver' 0
+
+# --- udhcpc.script only flushes IPv4
+printf '#!/bin/sh\necho "$*" >> "%s/ipcalls"\n' "$T" > "$T/nd/bin/ip"
+for ev in deconfig bound; do PATH="$T/nd/bin:$PATH" interface=eth0 ip=10.0.2.15 mask=24 router=10.0.2.2 sh "$here/overlay/etc/udhcpc.script" $ev 2>/dev/null; done
+[ "$(grep -c -- '^-4 addr flush dev eth0$' "$T/ipcalls")" = 2 ] && ! grep -q '^addr flush' "$T/ipcalls" && ok "udhcpc.script: flushes IPv4 only" || bad "udhcpc.script: flushes other address families" "$(cat "$T/ipcalls")"
+
 # --- privacy derives its claims
 PV=$(WRATH_PROC=$T/good/proc WRATH_SYS=$T/good/sys sh "$here/overlay/bin/privacy" 2>&1)
 mkdir -p "$T/good/proc/sys/kernel"; echo wrath-0a1b2c > "$T/good/proc/sys/kernel/hostname"
